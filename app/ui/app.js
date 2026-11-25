@@ -1,0 +1,489 @@
+// SpiderWebs interface. Talks to the Rust side through Tauri commands.
+"use strict";
+
+const T = window.__TAURI__;
+const invoke = (cmd, args) => T.core.invoke(cmd, args);
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+let site = null;          // SiteView from Rust
+let current = null;       // path of the page in the editor
+let dirty = false;
+let saveTimer = null;
+let view = "editor";
+let suggest = { open: false, items: [], sel: 0, start: 0 };
+
+const COLOURS = { ok: "#0072B2", warn: "#E69F00", bad: "#D55E00", grey: "#6B7480" };
+const SECTION_COLOURS = ["#0072B2", "#009E73", "#CC79A7", "#E69F00", "#56B4E9", "#D55E00", "#5A6470"];
+const LEVEL_COLOURS = ["#1B1F24", "#0072B2", "#009E73", "#CC79A7", "#D55E00"];
+
+// ---------- helpers ----------
+function toast(msg, ms = 3200) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.hidden = false;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => (t.hidden = true), ms);
+}
+function storage(key, value) {
+  try {
+    if (value === undefined) return localStorage.getItem(key);
+    localStorage.setItem(key, value);
+  } catch (_) { return null; }
+}
+const pageByPath = (p) => site?.pages.find((x) => x.path === p);
+const pageById = (id) => site?.pages[id];
+const previewBase = () => {
+  const m = /:(\d+)\/?$/.exec(site?.preview_url || "");
+  return `http://127.0.0.1:${m ? m[1] : 8080}/`;
+};
+const levelName = (l) => (l === 0 ? "Home" : ["", "Primary", "Secondary", "Tertiary"][l] || (l == null ? "Unlinked" : `${l} deep`));
+
+// ---------- start ----------
+async function openSite(path) {
+  try {
+    site = await invoke("open_site", { path });
+    storage("lastSite", path);
+    showWorkspace();
+    const home = site.home != null ? pageById(site.home) : site.pages[0];
+    if (home) await selectPage(home.path);
+    render();
+  } catch (e) {
+    $("start-error").textContent = String(e);
+  }
+}
+
+function showWorkspace() {
+  $("start").hidden = true;
+  $("workspace").hidden = false;
+  $("tabs").hidden = false;
+  $("topbar-right").hidden = false;
+  $("site-button").hidden = false;
+}
+
+$("open-button").onclick = async () => {
+  const path = await invoke("plugin:dialog|open", { options: { directory: true, title: "Open a site folder" } });
+  if (path) openSite(path);
+};
+$("new-button").onclick = async () => {
+  const path = await invoke("plugin:dialog|save", { options: { title: "Name the new site folder", defaultPath: "my-site" } });
+  if (!path) return;
+  try {
+    site = await invoke("new_site", { path });
+    storage("lastSite", path);
+    showWorkspace();
+    await selectPage(pageById(site.home ?? 0).path);
+    render();
+  } catch (e) {
+    $("start-error").textContent = String(e);
+  }
+};
+$("site-button").onclick = () => $("open-button").onclick();
+
+// ---------- rendering ----------
+function render() {
+  if (!site) return;
+  $("site-button").textContent = site.title + " ▾";
+  const sharing = !!site.share;
+  $("server-pill").classList.toggle("sharing", sharing);
+  $("server-text").textContent = sharing ? "Sharing on this network" : site.preview_url.replace(/^http:\/\//, "").replace(/\/$/, "");
+  renderTree();
+  renderSide();
+  renderStatus();
+  if (view === "files") renderFiles();
+  if (view === "web") renderWeb();
+}
+
+function hierarchyOrder() {
+  const kids = new Map();
+  site.pages.forEach((p) => {
+    const k = p.parent ?? -1;
+    if (!kids.has(k)) kids.set(k, []);
+    kids.get(k).push(p);
+  });
+  for (const list of kids.values()) list.sort((a, b) => a.title.localeCompare(b.title));
+  const out = [];
+  const seen = new Set();
+  const walk = (p) => {
+    if (seen.has(p.id)) return;
+    seen.add(p.id);
+    out.push(p);
+    (kids.get(p.id) || []).forEach(walk);
+  };
+  if (site.home != null) walk(pageById(site.home));
+  site.pages.forEach((p) => walk(p));
+  return out;
+}
+
+function badge(p) {
+  if (p.status === "error") return '<span class="badge error">× settings</span>';
+  if (p.health === "orphan") return '<span class="badge orphan">! orphan</span>';
+  if (p.status === "draft") return '<span class="badge draft">draft</span>';
+  if (p.health === "unwritten") return '<span class="badge unwritten">gap</span>';
+  return "";
+}
+
+function renderTree() {
+  const ul = $("tree");
+  ul.innerHTML = hierarchyOrder()
+    .map((p) => {
+      const indent = 8 + Math.min(p.level ?? 0, 4) * 16;
+      const icon = p.is_home ? "⌂ " : "";
+      return `<li><button data-path="${esc(p.path)}" class="${p.path === current ? "current" : ""}" style="padding-left:${indent}px" title="${esc(p.path)}"><span class="t">${icon}${esc(p.title)}</span>${badge(p)}<span class="n">${p.links_in}</span></button></li>`;
+    })
+    .join("");
+  ul.querySelectorAll("button").forEach((b) => (b.onclick = () => openPage(b.dataset.path)));
+  const ready = site.pages.filter((p) => p.status === "ready").length;
+  $("summary").innerHTML = `${site.pages.length} pages · ${site.links.length} links · ${ready} ready to publish` +
+    (site.issues.length ? `<br><span style="color:var(--warn-text)">${site.issues.length} need attention</span>` : "");
+}
+
+function renderSide() {
+  const p = pageByPath(current);
+  const inList = $("links-in"), outList = $("links-out");
+  if (!p) { inList.innerHTML = outList.innerHTML = ""; return; }
+  const from = [...new Set(site.links.filter((l) => l.to === p.id && l.from !== p.id).map((l) => l.from))];
+  inList.innerHTML = from.length
+    ? from.map((id) => `<li><button data-path="${esc(pageById(id).path)}">${esc(pageById(id).title)}</button></li>`).join("")
+    : '<li class="empty">No page links here yet.</li>';
+  const outs = site.links.filter((l) => l.from === p.id);
+  const uniq = [];
+  outs.forEach((l) => { if (!uniq.some((u) => u.to === l.to && u.name === l.name)) uniq.push(l); });
+  outList.innerHTML = uniq.length
+    ? uniq.map((l) => l.to != null
+        ? `<li><button data-path="${esc(pageById(l.to).path)}">${esc(pageById(l.to).title)}</button></li>`
+        : `<li class="missing"><button data-create="${esc(l.name)}" title="Create this page">${esc(l.name)} · create</button></li>`).join("")
+    : '<li class="empty">This page links to no other page.</li>';
+  document.querySelectorAll(".linklist button").forEach((b) => {
+    b.onclick = () => (b.dataset.path ? openPage(b.dataset.path) : createPage(b.dataset.create));
+  });
+  $("issues").innerHTML = site.issues.length ? site.issues.map((i) => `<li>${esc(i)}</li>`).join("") : '<li class="empty" style="border:0;background:none">Nothing. Nice.</li>';
+}
+
+function renderStatus() {
+  const p = pageByPath(current);
+  if (!p) { $("statusbar").innerHTML = ""; $("crumbs").innerHTML = ""; return; }
+  const text = $("editor").value;
+  const words = (text.replace(/^---[\s\S]*?\n---\n/, "").match(/\S+/g) || []).length;
+  const state = dirty ? '<span class="saving">Saving…</span>' : '<span class="saved">Saved</span>';
+  $("statusbar").innerHTML = `<span>${levelName(p.level)}${p.parent != null ? " · parent: " + esc(pageById(p.parent).title) : ""}</span><span>${p.status === "draft" ? "Draft (not published)" : "Ready"}</span><span>${words} words</span><span>${p.links_out} links out · ${p.links_in} in</span><span class="file">${esc(p.path)}</span>${state}`;
+  const chain = [];
+  let c = p;
+  while (c && c.parent != null && chain.length < 8) { c = pageById(c.parent); chain.unshift(esc(c.title)); }
+  $("crumbs").innerHTML = (chain.length ? chain.join(" › ") + " › " : "") + `<b>${esc(p.title)}</b>`;
+}
+
+function renderFiles() {
+  $("files-body").innerHTML = hierarchyOrder()
+    .map((p) => `<tr data-path="${esc(p.path)}"><td>${p.is_home ? "⌂ " : ""}${esc(p.title)}</td><td class="file">${esc(p.path)}</td><td>${levelName(p.level)}</td><td>${p.status}</td><td>${p.menu ? "Yes" : "—"}</td><td class="num">${p.links_in}</td><td class="num">${p.links_out}</td><td class="num">${p.clicks ?? "—"}</td><td>${{ ok: "OK", orphan: "! Orphan", unwritten: "Links to unwritten", error: "× Settings problem" }[p.health]}</td></tr>`)
+    .join("");
+  $("files-body").querySelectorAll("tr").forEach((tr) => (tr.onclick = () => openPage(tr.dataset.path)));
+}
+
+// ---------- spiderweb ----------
+function renderWeb() {
+  const svg = $("web");
+  const W = Math.max(svg.clientWidth, 600), H = Math.max(svg.clientHeight, 480);
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const colourBy = $("colour-by").value, arrange = $("arrange-by").value;
+
+  // Nodes: real pages plus one ghost node per unwritten page name.
+  const nodes = site.pages.map((p) => ({ ...p, ghost: false }));
+  const ghostIndex = new Map();
+  site.links.filter((l) => l.to == null).forEach((l) => {
+    const key = l.name.toLowerCase();
+    if (!ghostIndex.has(key)) {
+      ghostIndex.set(key, nodes.length);
+      nodes.push({ id: nodes.length, title: l.name, ghost: true, from: l.from });
+    }
+  });
+  // Rings: real pages first, unreachable pages on the outer ring, then each ghost one ring beyond its source.
+  nodes.forEach((n) => { if (!n.ghost) n.ring = (arrange === "clicks" ? n.clicks : n.level) ?? -1; });
+  const maxReal = Math.max(0, ...nodes.filter((n) => !n.ghost).map((n) => n.ring));
+  nodes.forEach((n) => { if (!n.ghost && n.ring < 0) n.ring = maxReal + 1; });
+  nodes.forEach((n) => { if (n.ghost) n.ring = nodes[n.from].ring + 1; });
+  const maxRing = Math.max(1, ...nodes.map((n) => n.ring));
+  const cx = W / 2, cy = H / 2, step = (Math.min(W, H) / 2 - 50) / maxRing;
+
+  // Place rings outward; each node sits near the node it hangs from.
+  const anchor = (n) => {
+    if (n.ghost) return nodes[n.from];
+    if (arrange === "level" && n.parent != null) return nodes[n.parent];
+    const src = site.links.find((l) => l.to === n.id && nodes[l.from].ring < n.ring);
+    return src ? nodes[src.from] : null;
+  };
+  for (let r = 0; r <= maxRing; r++) {
+    const ringNodes = nodes.filter((n) => n.ring === r);
+    ringNodes.forEach((n) => { const a = anchor(n); n.sortAngle = a && a.angle != null ? a.angle : 0; });
+    ringNodes.sort((a, b) => a.sortAngle - b.sortAngle || String(a.title).localeCompare(b.title));
+    ringNodes.forEach((n, i) => {
+      if (r === 0) { n.x = cx; n.y = cy; n.angle = 0; return; }
+      n.angle = -Math.PI / 2 + (2 * Math.PI * i) / ringNodes.length + (r % 2 ? 0 : Math.PI / ringNodes.length);
+      n.x = cx + Math.cos(n.angle) * step * r;
+      n.y = cy + Math.sin(n.angle) * step * r;
+    });
+  }
+
+  const folders = [...new Set(site.pages.map((p) => p.folder))].sort();
+  const fill = (n) => {
+    if (n.ghost) return "none";
+    if (colourBy === "health") return { ok: COLOURS.ok, unwritten: COLOURS.ok, orphan: COLOURS.warn, error: COLOURS.bad }[n.health];
+    if (colourBy === "status") return n.status === "draft" ? "none" : n.status === "error" ? COLOURS.bad : COLOURS.ok;
+    if (colourBy === "level") return LEVEL_COLOURS[Math.min(n.level ?? 4, 4)];
+    return SECTION_COLOURS[folders.indexOf(n.folder) % SECTION_COLOURS.length];
+  };
+
+  let s = "";
+  for (let r = 1; r <= maxRing; r++) s += `<circle cx="${cx}" cy="${cy}" r="${step * r}" fill="none" stroke="#E3E7EC"/>`;
+  const drawn = new Set();
+  site.links.forEach((l) => {
+    const a = nodes[l.from];
+    const b = l.to != null ? nodes[l.to] : nodes[ghostIndex.get(l.name.toLowerCase())];
+    const key = [a.id, b.id].sort().join("-");
+    if (a === b || drawn.has(key)) return;
+    drawn.add(key);
+    s += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${b.ghost ? "#8A939E" : "#B8C0C9"}" stroke-width="1.4"${b.ghost ? ' stroke-dasharray="5 5"' : ""}/>`;
+  });
+  nodes.forEach((n) => {
+    const r = n.is_home ? 16 : 9;
+    const f = fill(n);
+    const hollow = f === "none" || (n.status === "draft" && colourBy !== "status");
+    const stroke = n.ghost ? COLOURS.grey : hollow ? (f === "none" ? COLOURS.grey : f) : f;
+    const mark = !n.ghost && colourBy === "health" ? (n.health === "orphan" ? "!" : n.health === "error" ? "×" : "") : "";
+    const below = n.y >= cy - 1;
+    s += `<g class="node" data-id="${n.id}" data-ghost="${n.ghost}" tabindex="0" role="button" aria-label="${esc(n.title)}">` +
+      `<circle class="main" cx="${n.x}" cy="${n.y}" r="${r}" fill="${hollow ? "#fff" : f}" stroke="${stroke}" stroke-width="${n.ghost || hollow ? 2 : 1}"${n.ghost ? ' stroke-dasharray="3 3"' : ""}/>` +
+      (n.health === "unwritten" && colourBy === "health" ? `<circle cx="${n.x}" cy="${n.y}" r="${r + 4}" fill="none" stroke="${COLOURS.warn}" stroke-width="1.5"/>` : "") +
+      (mark ? `<text x="${n.x}" y="${n.y + 4}" text-anchor="middle" font-size="12" font-weight="700" fill="${mark === "!" ? "#1B1F24" : "#fff"}">${mark}</text>` : "") +
+      `<text x="${n.x}" y="${below ? n.y + r + 15 : n.y - r - 7}" text-anchor="middle" font-size="12" fill="${n.ghost ? "#5A6470" : "#1B1F24"}"${n.is_home ? ' font-weight="700"' : ""}>${esc(n.title)}${n.ghost ? " (not written)" : ""}</text></g>`;
+  });
+  svg.innerHTML = s;
+  svg.querySelectorAll(".node").forEach((g) => {
+    const go = () => {
+      const n = nodes[+g.dataset.id];
+      if (n.ghost) createPage(n.title, pageById(n.from)?.folder);
+      else { setView("editor"); openPage(n.path); }
+    };
+    g.onclick = go;
+    g.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } };
+  });
+
+  const L = (c, t, extra = "") => `<span><i style="background:${c};${extra}"></i>${t}</span>`;
+  $("legend").innerHTML = {
+    health: L(COLOURS.ok, "OK") + L(COLOURS.warn, "! Orphan") + L(COLOURS.bad, "× Settings problem") + L("#fff", "Not written", `border:2px dashed ${COLOURS.grey}`),
+    status: L(COLOURS.ok, "Ready") + L("#fff", "Draft", `border:2px solid ${COLOURS.grey}`),
+    level: ["Home", "Primary", "Secondary", "Tertiary"].map((t, i) => L(LEVEL_COLOURS[i], t)).join(""),
+    section: folders.map((f, i) => L(SECTION_COLOURS[i % SECTION_COLOURS.length], f || "top level")).join(""),
+  }[colourBy];
+}
+$("colour-by").onchange = renderWeb;
+$("arrange-by").onchange = renderWeb;
+window.addEventListener("resize", () => view === "web" && renderWeb());
+
+// ---------- views ----------
+function setView(v) {
+  view = v;
+  document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.view === v));
+  ["editor", "web", "files"].forEach((x) => ($(`view-${x}`).hidden = x !== v));
+  render();
+}
+document.querySelectorAll(".tab").forEach((t) => (t.onclick = () => setView(t.dataset.view)));
+
+// ---------- pages ----------
+async function selectPage(path) {
+  const text = await invoke("read_page", { path });
+  current = path;
+  $("editor").value = text;
+  dirty = false;
+  const p = pageByPath(path);
+  $("preview").src = previewBase() + (p ? p.url : "");
+}
+
+async function openPage(path) {
+  if (dirty) await saveNow();
+  await selectPage(path);
+  render();
+}
+
+async function createPage(title, folder) {
+  try {
+    if (dirty) await saveNow();
+    const path = await invoke("create_page", { title, folder: folder ?? null });
+    site = await invoke("site_view");
+    setView("editor");
+    await selectPage(path);
+    render();
+    toast(`Created "${title}"`);
+  } catch (e) { toast(String(e)); }
+}
+
+async function saveNow() {
+  clearTimeout(saveTimer);
+  if (!current || !dirty) return;
+  try {
+    await invoke("save_page", { path: current, text: $("editor").value });
+    dirty = false;
+    renderStatus();
+  } catch (e) { toast("Could not save: " + e, 6000); }
+}
+
+$("editor").addEventListener("input", () => {
+  dirty = true;
+  renderStatus();
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveNow, 700);
+  updateSuggest();
+});
+$("editor").addEventListener("click", updateSuggest);
+$("editor").addEventListener("keyup", (e) => { if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) updateSuggest(); });
+
+// New page from the sidebar: an inline field instead of a pop-up.
+$("new-page-button").onclick = () => {
+  if (document.getElementById("new-page-input")) return;
+  const li = document.createElement("li");
+  li.innerHTML = '<input id="new-page-input" placeholder="New page title, then Enter" aria-label="New page title" style="width:100%;min-height:32px;margin:4px 0;padding:0 8px;border:1px solid var(--accent);border-radius:6px;font:inherit">';
+  $("tree").prepend(li);
+  const input = $("new-page-input");
+  input.focus();
+  input.onkeydown = (e) => {
+    if (e.key === "Enter" && input.value.trim()) { createPage(input.value.trim(), pageByPath(current)?.folder); li.remove(); }
+    if (e.key === "Escape") li.remove();
+  };
+  input.onblur = () => setTimeout(() => li.remove(), 150);
+};
+
+// ---------- formatting toolbar ----------
+function wrapSelection(before, after = before) {
+  const ed = $("editor");
+  const { selectionStart: a, selectionEnd: b, value } = ed;
+  const inner = value.slice(a, b) || "text";
+  ed.setRangeText(before + inner + after, a, b, "select");
+  ed.setSelectionRange(a + before.length, a + before.length + inner.length);
+  ed.focus();
+  ed.dispatchEvent(new Event("input"));
+}
+function prefixLines(prefix) {
+  const ed = $("editor");
+  const start = ed.value.lastIndexOf("\n", ed.selectionStart - 1) + 1;
+  const end = ed.value.indexOf("\n", ed.selectionEnd);
+  const stop = end === -1 ? ed.value.length : end;
+  const lines = ed.value.slice(start, stop).split("\n").map((l) => prefix + l.replace(/^(#{1,4} |- |> )/, ""));
+  ed.setRangeText(lines.join("\n"), start, stop, "end");
+  ed.focus();
+  ed.dispatchEvent(new Event("input"));
+}
+document.querySelectorAll(".tool").forEach((b) => {
+  b.onclick = () => {
+    const ed = $("editor");
+    ({
+      h1: () => prefixLines("# "), h2: () => prefixLines("## "), list: () => prefixLines("- "), quote: () => prefixLines("> "),
+      bold: () => wrapSelection("**"), italic: () => wrapSelection("*"),
+      wiki: () => { ed.setRangeText("[[", ed.selectionStart, ed.selectionEnd, "end"); ed.focus(); ed.dispatchEvent(new Event("input")); },
+    })[b.dataset.md]();
+  };
+});
+
+// ---------- [[ link suggestions ----------
+function updateSuggest() {
+  const ed = $("editor");
+  const before = ed.value.slice(0, ed.selectionStart);
+  const m = /\[\[([^\[\]\n|]*)$/.exec(before);
+  if (!m || !site) return closeSuggest();
+  const q = m[1].trim().toLowerCase();
+  const matches = site.pages
+    .filter((p) => p.path !== current && (!q || p.title.toLowerCase().includes(q) || p.path.toLowerCase().includes(q)))
+    .sort((a, b) => a.title.toLowerCase().indexOf(q) - b.title.toLowerCase().indexOf(q) || a.title.localeCompare(b.title))
+    .slice(0, 6)
+    .map((p) => ({ kind: "page", title: p.title, note: p.folder || "top level" }));
+  // Pages linked somewhere but not written yet are offered too, so names stay consistent.
+  const wanted = [...new Set(site.links.filter((l) => l.to == null).map((l) => l.name))]
+    .filter((n) => !q || n.toLowerCase().includes(q))
+    .slice(0, 3)
+    .map((n) => ({ kind: "new", title: n, note: "not written yet" }));
+  matches.push(...wanted);
+  const exact = (t) => t.toLowerCase() === q;
+  if (q && !site.pages.some((p) => exact(p.title)) && !wanted.some((w) => exact(w.title))) {
+    matches.push({ kind: "new", title: m[1].trim(), note: "new page" });
+  }
+  suggest = { open: matches.length > 0, items: matches, sel: Math.min(suggest.sel, Math.max(matches.length - 1, 0)), start: before.length - m[1].length };
+  drawSuggest();
+}
+function drawSuggest() {
+  const box = $("suggest");
+  if (!suggest.open) { box.hidden = true; return; }
+  box.hidden = false;
+  box.innerHTML = '<div class="head label">Link to page</div>' +
+    suggest.items.map((it, i) => `<button role="option" aria-selected="${i === suggest.sel}" class="${i === suggest.sel ? "sel" : ""}" data-i="${i}"><span>${it.kind === "new" ? "Create “" + esc(it.title) + "”" : esc(it.title)}</span><span class="muted small">${esc(it.note)}</span></button>`).join("") +
+    '<div class="hint">Enter to link · ↑↓ to choose · Esc to keep typing</div>';
+  box.querySelectorAll("button").forEach((b) => (b.onmousedown = (e) => { e.preventDefault(); suggest.sel = +b.dataset.i; acceptSuggest(); }));
+}
+function closeSuggest() { suggest.open = false; suggest.sel = 0; drawSuggest(); }
+function acceptSuggest() {
+  const it = suggest.items[suggest.sel];
+  if (!it) return closeSuggest();
+  const ed = $("editor");
+  const after = ed.value.slice(ed.selectionStart);
+  const closeLen = after.startsWith("]]") ? 2 : 0;
+  ed.setRangeText(it.title + "]]", suggest.start, ed.selectionStart + closeLen, "end");
+  closeSuggest();
+  ed.dispatchEvent(new Event("input"));
+  if (it.kind === "new") {
+    saveNow().then(() => invoke("create_page", { title: it.title, folder: pageByPath(current)?.folder ?? null }))
+      .then(() => toast(`Created "${it.title}". It's in the page list, ready to write.`))
+      .catch((e) => toast(String(e)));
+  }
+}
+$("editor").addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); saveNow(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key === "b") { e.preventDefault(); wrapSelection("**"); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key === "i") { e.preventDefault(); wrapSelection("*"); return; }
+  if (!suggest.open) return;
+  if (e.key === "ArrowDown") { e.preventDefault(); suggest.sel = (suggest.sel + 1) % suggest.items.length; drawSuggest(); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); suggest.sel = (suggest.sel - 1 + suggest.items.length) % suggest.items.length; drawSuggest(); }
+  else if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); acceptSuggest(); }
+  else if (e.key === "Escape") { e.preventDefault(); closeSuggest(); }
+});
+$("editor").addEventListener("blur", () => setTimeout(closeSuggest, 150));
+
+// ---------- preview, browser, sharing ----------
+$("reload-preview").onclick = () => { const f = $("preview"); f.src = f.src; };
+$("browser-button").onclick = () => {
+  const p = pageByPath(current);
+  invoke("plugin:opener|open_url", { url: site.preview_url + (p ? p.url : "") }).catch((e) => toast(String(e)));
+};
+function drawShare() {
+  const on = !!site?.share;
+  $("share-on").hidden = !on;
+  $("share-off").hidden = on;
+  if (on) { $("share-address").textContent = site.share.address; $("share-code").textContent = site.share.code; }
+}
+$("share-button").onclick = () => { drawShare(); $("share-panel").hidden = !$("share-panel").hidden; };
+$("share-close").onclick = () => ($("share-panel").hidden = true);
+$("share-start").onclick = async () => {
+  try { site = await invoke("set_sharing", { on: true }); drawShare(); render(); } catch (e) { toast(String(e), 6000); }
+};
+$("share-stop").onclick = async () => {
+  try { site = await invoke("set_sharing", { on: false }); drawShare(); render(); } catch (e) { toast(String(e)); }
+};
+
+// ---------- changes from disk ----------
+T.event.listen("site-changed", async () => {
+  try {
+    site = await invoke("site_view");
+    if (current && !pageByPath(current)) current = null; // the page was deleted or moved
+    if (current && !dirty) {
+      const text = await invoke("read_page", { path: current });
+      if (text !== $("editor").value && document.activeElement !== $("editor")) $("editor").value = text;
+    }
+    render();
+  } catch (e) { toast(String(e)); }
+});
+T.event.listen("build-error", (e) => toast("Couldn't rebuild: " + e.payload, 6000));
+window.addEventListener("beforeunload", () => { if (dirty) saveNow(); });
+
+// ---------- go ----------
+(async () => {
+  const given = await invoke("startup_site").catch(() => null);
+  const last = given || storage("lastSite");
+  if (last) await openSite(last);
+})();

@@ -1,0 +1,3 @@
+[workspace]
+resolver = "3"
+members = ["app/src-tauri", "crates/spiderwebs-core", "crates/spiderwebs-server", "crates/spiderwebs-cli"]

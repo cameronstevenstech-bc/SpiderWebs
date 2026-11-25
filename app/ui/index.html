@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SpiderWebs</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+
+  <header class="topbar">
+    <div class="brand">
+      <svg width="24" height="24" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><polygon points="13,2 23,8 23,18 13,24 3,18 3,8"/><polygon points="13,7 18,10 18,16 13,19 8,16 8,10"/><line x1="13" y1="2" x2="13" y2="24"/><line x1="3" y1="8" x2="23" y2="18"/><line x1="23" y1="8" x2="3" y2="18"/></svg>
+      <span>SpiderWebs</span>
+    </div>
+    <button id="site-button" class="btn" title="Open another site" hidden></button>
+    <nav class="tabs" aria-label="Views" id="tabs" hidden>
+      <button data-view="editor" class="tab active">Editor</button>
+      <button data-view="web" class="tab">Web</button>
+      <button data-view="files" class="tab">Files</button>
+    </nav>
+    <div class="topbar-right" id="topbar-right" hidden>
+      <span class="pill" id="server-pill"><span class="dot"></span><span id="server-text">Server on</span></span>
+      <button class="btn" id="share-button">Share</button>
+      <button class="btn primary" id="browser-button">Open in browser</button>
+    </div>
+  </header>
+
+  <section id="start" class="start">
+    <div class="start-card">
+      <h1>SpiderWebs</h1>
+      <p>Build a website from a folder of Markdown pages. Link pages with <code>[[double brackets]]</code>, preview on your own computer, and share it with people on the same Wi-Fi.</p>
+      <div class="start-actions">
+        <button class="btn primary big" id="open-button">Open a site folder…</button>
+        <button class="btn big" id="new-button">Create an example site…</button>
+      </div>
+      <p class="muted small" id="start-error" role="alert"></p>
+    </div>
+  </section>
+
+  <div id="workspace" class="workspace" hidden>
+    <aside class="sidebar" aria-label="Pages">
+      <div class="sidebar-head"><span class="label">Pages</span><button class="btn small" id="new-page-button">+ New page</button></div>
+      <ul id="tree" class="tree"></ul>
+      <div class="sidebar-foot" id="summary"></div>
+    </aside>
+
+    <main class="main">
+      <!-- Editor view -->
+      <section id="view-editor" class="view">
+        <div class="toolbar">
+          <span class="crumbs" id="crumbs"></span>
+          <span class="spacer"></span>
+          <button class="tool" data-md="h1" title="Heading 1">H1</button>
+          <button class="tool" data-md="h2" title="Heading 2">H2</button>
+          <button class="tool" data-md="bold" title="Bold (Ctrl+B)"><b>B</b></button>
+          <button class="tool" data-md="italic" title="Italic (Ctrl+I)"><i>I</i></button>
+          <button class="tool" data-md="list" title="Bulleted list">• List</button>
+          <button class="tool" data-md="quote" title="Quote">“ ”</button>
+          <button class="tool accent" data-md="wiki" title="Link to a page">[[ ]]</button>
+        </div>
+        <div class="editor-wrap">
+          <textarea id="editor" spellcheck="true" aria-label="Page text"></textarea>
+          <div id="suggest" class="suggest" role="listbox" hidden></div>
+        </div>
+        <div class="statusbar" id="statusbar"></div>
+      </section>
+
+      <!-- Web view -->
+      <section id="view-web" class="view" hidden>
+        <div class="toolbar">
+          <label>Colour by
+            <select id="colour-by"><option value="health">Health</option><option value="section">Section</option><option value="status">Status</option><option value="level">Level</option></select>
+          </label>
+          <label>Arrange by
+            <select id="arrange-by"><option value="clicks">Clicks from Home</option><option value="level">Page levels</option></select>
+          </label>
+          <span class="spacer"></span>
+          <span id="legend" class="legend"></span>
+        </div>
+        <div class="web-wrap"><svg id="web" role="img" aria-label="Spiderweb of pages and links"></svg></div>
+      </section>
+
+      <!-- Files view -->
+      <section id="view-files" class="view" hidden>
+        <div class="table-wrap">
+          <table class="files">
+            <thead><tr><th>Page</th><th>File</th><th>Level</th><th>Status</th><th>Menu</th><th class="num">Links in</th><th class="num">Links out</th><th class="num">Clicks</th><th>Health</th></tr></thead>
+            <tbody id="files-body"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <aside class="side" aria-label="Preview and connections" id="side">
+      <div class="side-head"><span class="label">Preview</span><button class="btn small" id="reload-preview" title="Reload preview">Reload</button></div>
+      <iframe id="preview" title="Page preview"></iframe>
+      <div class="side-section">
+        <span class="label">Linked from</span>
+        <ul id="links-in" class="linklist"></ul>
+        <span class="label">Links to</span>
+        <ul id="links-out" class="linklist"></ul>
+      </div>
+      <div class="side-section" id="issues-box">
+        <span class="label">Needs attention</span>
+        <ul id="issues" class="issues"></ul>
+      </div>
+    </aside>
+  </div>
+
+  <div id="share-panel" class="popover" hidden>
+    <h2>Share on this network</h2>
+    <div id="share-on">
+      <p>People on the same Wi-Fi or phone hotspot can view this site. They need the address and code below. It's view-only, and stops when you close SpiderWebs.</p>
+      <div class="share-box"><span class="muted small">Address</span><strong id="share-address"></strong><span class="muted small">Code</span><strong id="share-code" class="code"></strong></div>
+      <p class="muted small">Café and hotel Wi-Fi often blocks this. If it doesn't work, try a phone hotspot.</p>
+      <button class="btn" id="share-stop">Stop sharing</button>
+    </div>
+    <div id="share-off">
+      <p>Let people on the same Wi-Fi view this site in their own browser, using a 6-digit code.</p>
+      <p class="muted small">Your computer may ask whether to allow SpiderWebs on the network. Allow it on home or office networks only.</p>
+      <button class="btn primary" id="share-start">Start sharing</button>
+    </div>
+    <button class="btn small close" id="share-close" aria-label="Close">×</button>
+  </div>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

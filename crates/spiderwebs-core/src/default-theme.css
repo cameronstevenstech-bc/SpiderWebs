@@ -1,0 +1,52 @@
+/* SpiderWebs default strict theme ("Daylight").
+   Change the four variables below; everything else follows them. */
+:root {
+  --accent: #2563EB;
+  --text: #1B1F24;
+  --muted: #5A6470;
+  --surface: #FFFFFF;
+  --background: #F7F8FA;
+  --border: #DDE1E6;
+  --width: 46rem;
+  --font: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+html { font-size: 106.25%; }
+body { margin: 0; background: var(--background); color: var(--text); font-family: var(--font); line-height: 1.65; }
+a { color: var(--accent); text-underline-offset: 3px; }
+a:hover { text-decoration-thickness: 2px; }
+
+.site-header { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.5rem; padding: 0.9rem max(1.25rem, calc((100vw - var(--width)) / 2)); background: var(--surface); border-bottom: 1px solid var(--border); }
+.site-name { font-weight: 600; font-size: 1.15rem; color: var(--text); text-decoration: none; }
+.site-nav ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
+.site-nav li { position: relative; }
+.site-nav a { display: inline-block; padding: 0.35rem 0; color: var(--text); text-decoration: none; }
+.site-nav a[aria-current="page"], .site-nav a:hover { color: var(--accent); }
+.site-nav li ul { display: none; position: absolute; top: 100%; left: -0.75rem; z-index: 10; flex-direction: column; gap: 0; min-width: 12rem; padding: 0.4rem 0.75rem; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+.site-nav li:hover > ul, .site-nav li:focus-within > ul { display: flex; }
+
+.page { max-width: var(--width); margin: 2rem auto; padding: 0 1.25rem; }
+.breadcrumbs { font-size: 0.9rem; color: var(--muted); margin-bottom: 1rem; }
+.breadcrumbs a { color: var(--muted); }
+article { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 2rem 2.25rem; }
+h1, h2, h3, h4 { line-height: 1.25; margin: 1.6em 0 0.5em; }
+h1 { font-size: 2rem; margin-top: 0; }
+h2 { font-size: 1.4rem; }
+h3 { font-size: 1.15rem; }
+h4 { font-size: 1rem; }
+img { max-width: 100%; height: auto; border-radius: 6px; }
+blockquote { margin: 1.2em 0; padding: 0.2em 1em; border-left: 3px solid var(--accent); color: var(--muted); }
+code { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 0.9em; background: var(--background); padding: 0.1em 0.35em; border-radius: 4px; }
+pre { background: var(--background); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; overflow-x: auto; }
+pre code { background: none; padding: 0; }
+table { border-collapse: collapse; width: 100%; display: block; overflow-x: auto; }
+th, td { border-bottom: 1px solid var(--border); padding: 0.5rem 0.75rem; text-align: left; }
+hr { border: 0; border-top: 1px solid var(--border); margin: 2rem 0; }
+.sw-missing { color: var(--muted); }
+.site-footer { text-align: center; color: var(--muted); font-size: 0.85rem; padding: 2rem 1rem 3rem; }
+
+@media (max-width: 40rem) {
+  article { padding: 1.25rem; border-radius: 0; border-left: 0; border-right: 0; }
+  .page { padding: 0; }
+  .site-nav li ul { position: static; display: flex; border: 0; padding: 0 0 0 1rem; }
+}

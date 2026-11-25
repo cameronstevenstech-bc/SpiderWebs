@@ -1,0 +1,4 @@
+target/
+.spiderwebs/
+app/src-tauri/gen/
+*.sw-tmp
