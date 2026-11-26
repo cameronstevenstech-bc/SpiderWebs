@@ -60,7 +60,7 @@ description: A small Linux tool for managing /etc/fstab.
 ---
 ```
 
-## Setting up on Pop!_OS / Ubuntu
+## Setting up on Kubuntu / Ubuntu / Pop!_OS
 
 1. System libraries Tauri needs (once):
 
@@ -85,6 +85,16 @@ description: A small Linux tool for managing /etc/fstab.
    ```
 
 The first build downloads and compiles dependencies and takes a few minutes. Later builds take seconds.
+
+**If the window closes at once with `Error 71 (Protocol error) dispatching to Wayland display`:**
+this is a known WebKitGTK problem on Wayland desktops (seen on Kubuntu 26.04 / Plasma). From
+version 0.1.1 the app applies the fix itself. On older copies, run it like this:
+
+```
+WEBKIT_DISABLE_DMABUF_RENDERER=1 cargo run -p spiderwebs-app -- ~/my-site
+```
+
+See [Tauri: Linux graphics issues](https://v2.tauri.app/develop/debug/linux-graphics/).
 
 ## Command-line tool
 

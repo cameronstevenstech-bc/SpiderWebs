@@ -1,6 +1,6 @@
 [package]
 name = "spiderwebs-app"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 description = "SpiderWebs: a minimal Markdown website manager"
 authors = ["Cameron Stevens <camerons@live.ca>"]
