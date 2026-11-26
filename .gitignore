@@ -2,3 +2,4 @@ target/
 .spiderwebs/
 app/src-tauri/gen/
 *.sw-tmp
+app/editor/node_modules/

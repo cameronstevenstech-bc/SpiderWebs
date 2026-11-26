@@ -11,7 +11,11 @@ let current = null;       // path of the page in the editor
 let dirty = false;
 let saveTimer = null;
 let view = "editor";
-let suggest = { open: false, items: [], sel: 0, start: 0 };
+let suggest = { open: false, items: [], sel: 0, start: 0, range: null };
+let mode = "visual";      // "visual" (what you see is what you get) or "markdown"
+let visual = null;        // the visual editor, when its bundle loaded
+let frontMatter = "";     // page settings block, kept aside while editing visually
+let dismissedAt = -1;     // where Esc closed the [[ suggestions in visual mode
 
 const COLOURS = { ok: "#0072B2", warn: "#E69F00", bad: "#D55E00", grey: "#6B7480" };
 const SECTION_COLOURS = ["#0072B2", "#009E73", "#CC79A7", "#E69F00", "#56B4E9", "#D55E00", "#5A6470"];
@@ -289,12 +293,82 @@ function setView(v) {
 }
 document.querySelectorAll(".tab").forEach((t) => (t.onclick = () => setView(t.dataset.view)));
 
+// ---------- visual and Markdown modes ----------
+// The textarea always holds the full page text (settings block + Markdown) and is what gets saved.
+// In visual mode the settings block is kept aside and only the Markdown body is edited.
+function splitFront(text) {
+  const m = /^---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)(?:[ \t]*\r?\n)*/.exec(text);
+  return m ? [m[0], text.slice(m[0].length)] : ["", text];
+}
+
+async function initVisual() {
+  if (!window.SWEditor) { $("modes").hidden = true; return; }
+  try {
+    visual = await SWEditor.create($("visual"), {
+      onChange: (md) => {
+        $("editor").value = frontMatter + md;
+        markDirty();
+        if (!storage("tidyNoticeShown")) {
+          storage("tidyNoticeShown", "1");
+          toast("Visual mode writes the Markdown in a standard style (for example, * bullets become -). The published page looks the same.", 8000);
+        }
+      },
+      onWikiQuery: visualSuggest,
+      isWritten: (target) => !!findPage(target),
+      onKey: handleKey,
+    });
+  } catch (e) {
+    console.error(e);
+    visual = null;
+    $("modes").hidden = true;
+    toast("The visual editor didn't start, so pages open as Markdown.", 6000);
+  }
+}
+
+function loadVisual() {
+  const [fm, body] = splitFront($("editor").value);
+  frontMatter = fm;
+  visual.setMarkdown(body);
+}
+
+function setMode(m) {
+  if (m === "visual" && !visual) m = "markdown";
+  mode = m;
+  storage("editorMode", m);
+  closeSuggest();
+  $("editor").hidden = m !== "markdown";
+  $("visual").hidden = m !== "visual";
+  document.querySelectorAll("#modes button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === m)));
+  if (m === "visual") loadVisual();
+}
+document.querySelectorAll("#modes button").forEach((b) => (b.onclick = () => setMode(b.dataset.mode)));
+
+// Same matching as the Rust side (links.rs key): case, spaces, dashes and underscores don't matter.
+const linkKey = (s) => String(s).toLowerCase().replace(/[\s_-]+/g, " ").trim();
+const findPage = (target) => {
+  const k = linkKey(target);
+  const stem = (p) => p.path.replace(/\.md$/, "");
+  return site?.pages.find((p) => linkKey(p.title) === k) ||
+    site?.pages.find((p) => linkKey(stem(p)) === k || linkKey(stem(p).split("/").pop()) === k);
+};
+
+const editorFocused = () => document.activeElement === $("editor") || !!visual?.hasFocus();
+
+function markDirty() {
+  dirty = true;
+  renderStatus();
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveNow, 700);
+}
+
 // ---------- pages ----------
 async function selectPage(path) {
   const text = await invoke("read_page", { path });
   current = path;
   $("editor").value = text;
   dirty = false;
+  dismissedAt = -1;
+  if (mode === "visual" && visual) loadVisual();
   const p = pageByPath(path);
   $("preview").src = previewBase() + (p ? p.url : "");
 }
@@ -328,10 +402,7 @@ async function saveNow() {
 }
 
 $("editor").addEventListener("input", () => {
-  dirty = true;
-  renderStatus();
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(saveNow, 700);
+  markDirty();
   updateSuggest();
 });
 $("editor").addEventListener("click", updateSuggest);
@@ -367,29 +438,53 @@ function prefixLines(prefix) {
   const start = ed.value.lastIndexOf("\n", ed.selectionStart - 1) + 1;
   const end = ed.value.indexOf("\n", ed.selectionEnd);
   const stop = end === -1 ? ed.value.length : end;
-  const lines = ed.value.slice(start, stop).split("\n").map((l) => prefix + l.replace(/^(#{1,4} |- |> )/, ""));
+  const lines = ed.value.slice(start, stop).split("\n").map((l) => prefix + l.replace(/^(#{1,6} |- |> |\d+\. )/, ""));
   ed.setRangeText(lines.join("\n"), start, stop, "end");
   ed.focus();
   ed.dispatchEvent(new Event("input"));
 }
+function insertBlock(snippet) {
+  const ed = $("editor");
+  const at = ed.selectionEnd;
+  const lead = at === 0 || ed.value.slice(0, at).endsWith("\n\n") ? "" : ed.value.slice(0, at).endsWith("\n") ? "\n" : "\n\n";
+  ed.setRangeText(lead + snippet + "\n", at, at, "end");
+  ed.focus();
+  ed.dispatchEvent(new Event("input"));
+}
+const MARKDOWN_TOOLS = {
+  text: () => prefixLines(""), h1: () => prefixLines("# "), h2: () => prefixLines("## "), h3: () => prefixLines("### "),
+  list: () => prefixLines("- "), numbered: () => prefixLines("1. "), quote: () => prefixLines("> "),
+  bold: () => wrapSelection("**"), italic: () => wrapSelection("*"), strike: () => wrapSelection("~~"),
+  table: () => insertBlock("| Column | Column |\n| --- | --- |\n|  |  |\n"), rule: () => insertBlock("---\n"),
+  wiki: () => { const ed = $("editor"); ed.setRangeText("[[", ed.selectionStart, ed.selectionEnd, "end"); ed.focus(); ed.dispatchEvent(new Event("input")); },
+};
 document.querySelectorAll(".tool").forEach((b) => {
+  b.onmousedown = (e) => e.preventDefault(); // keep the cursor where it is in the page
   b.onclick = () => {
-    const ed = $("editor");
-    ({
-      h1: () => prefixLines("# "), h2: () => prefixLines("## "), list: () => prefixLines("- "), quote: () => prefixLines("> "),
-      bold: () => wrapSelection("**"), italic: () => wrapSelection("*"),
-      wiki: () => { ed.setRangeText("[[", ed.selectionStart, ed.selectionEnd, "end"); ed.focus(); ed.dispatchEvent(new Event("input")); },
-    })[b.dataset.md]();
+    const name = b.dataset.md;
+    if (mode === "visual" && visual) {
+      dismissedAt = -1;
+      if (name === "wiki") visual.startWiki();
+      else visual.command(name);
+    } else MARKDOWN_TOOLS[name]();
   };
 });
 
 // ---------- [[ link suggestions ----------
 function updateSuggest() {
+  if (mode !== "markdown") return;
   const ed = $("editor");
   const before = ed.value.slice(0, ed.selectionStart);
   const m = /\[\[([^\[\]\n|]*)$/.exec(before);
   if (!m || !site) return closeSuggest();
-  const q = m[1].trim().toLowerCase();
+  buildSuggest(m[1], before.length - m[1].length, null);
+}
+function visualSuggest(q) {
+  if (!q || !site || q.from === dismissedAt) { if (suggest.open) closeSuggest(); return; }
+  buildSuggest(q.query, 0, q);
+}
+function buildSuggest(typed, start, range) {
+  const q = typed.trim().toLowerCase();
   const matches = site.pages
     .filter((p) => p.path !== current && (!q || p.title.toLowerCase().includes(q) || p.path.toLowerCase().includes(q)))
     .sort((a, b) => a.title.toLowerCase().indexOf(q) - b.title.toLowerCase().indexOf(q) || a.title.localeCompare(b.title))
@@ -403,9 +498,9 @@ function updateSuggest() {
   matches.push(...wanted);
   const exact = (t) => t.toLowerCase() === q;
   if (q && !site.pages.some((p) => exact(p.title)) && !wanted.some((w) => exact(w.title))) {
-    matches.push({ kind: "new", title: m[1].trim(), note: "new page" });
+    matches.push({ kind: "new", title: typed.trim(), note: "new page" });
   }
-  suggest = { open: matches.length > 0, items: matches, sel: Math.min(suggest.sel, Math.max(matches.length - 1, 0)), start: before.length - m[1].length };
+  suggest = { open: matches.length > 0, items: matches, sel: Math.min(suggest.sel, Math.max(matches.length - 1, 0)), start, range };
   drawSuggest();
 }
 function drawSuggest() {
@@ -421,29 +516,52 @@ function closeSuggest() { suggest.open = false; suggest.sel = 0; drawSuggest(); 
 function acceptSuggest() {
   const it = suggest.items[suggest.sel];
   if (!it) return closeSuggest();
-  const ed = $("editor");
-  const after = ed.value.slice(ed.selectionStart);
-  const closeLen = after.startsWith("]]") ? 2 : 0;
-  ed.setRangeText(it.title + "]]", suggest.start, ed.selectionStart + closeLen, "end");
-  closeSuggest();
-  ed.dispatchEvent(new Event("input"));
+  if (mode === "visual" && visual) {
+    const range = suggest.range;
+    closeSuggest();
+    visual.insertWiki(it.title, range);
+  } else {
+    const ed = $("editor");
+    const after = ed.value.slice(ed.selectionStart);
+    const closeLen = after.startsWith("]]") ? 2 : 0;
+    ed.setRangeText(it.title + "]]", suggest.start, ed.selectionStart + closeLen, "end");
+    closeSuggest();
+    ed.dispatchEvent(new Event("input"));
+  }
   if (it.kind === "new") {
     saveNow().then(() => invoke("create_page", { title: it.title, folder: pageByPath(current)?.folder ?? null }))
       .then(() => toast(`Created "${it.title}". It's in the page list, ready to write.`))
       .catch((e) => toast(String(e)));
   }
 }
-$("editor").addEventListener("keydown", (e) => {
-  if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); saveNow(); return; }
-  if ((e.ctrlKey || e.metaKey) && e.key === "b") { e.preventDefault(); wrapSelection("**"); return; }
-  if ((e.ctrlKey || e.metaKey) && e.key === "i") { e.preventDefault(); wrapSelection("*"); return; }
-  if (!suggest.open) return;
-  if (e.key === "ArrowDown") { e.preventDefault(); suggest.sel = (suggest.sel + 1) % suggest.items.length; drawSuggest(); }
-  else if (e.key === "ArrowUp") { e.preventDefault(); suggest.sel = (suggest.sel - 1 + suggest.items.length) % suggest.items.length; drawSuggest(); }
-  else if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); acceptSuggest(); }
-  else if (e.key === "Escape") { e.preventDefault(); closeSuggest(); }
-});
+// Shared by both modes. Returns true when the key was handled here.
+// (In visual mode the editor itself handles Ctrl+B, Ctrl+I, Ctrl+Z and Ctrl+Y.)
+function handleKey(e) {
+  const mod = e.ctrlKey || e.metaKey;
+  if (mod && e.key === "s") { e.preventDefault(); saveNow(); return true; }
+  if (mode === "markdown" && mod && e.key === "b") { e.preventDefault(); wrapSelection("**"); return true; }
+  if (mode === "markdown" && mod && e.key === "i") { e.preventDefault(); wrapSelection("*"); return true; }
+  if (!suggest.open) return false;
+  if (e.key === "ArrowDown") { suggest.sel = (suggest.sel + 1) % suggest.items.length; drawSuggest(); }
+  else if (e.key === "ArrowUp") { suggest.sel = (suggest.sel - 1 + suggest.items.length) % suggest.items.length; drawSuggest(); }
+  else if (e.key === "Enter" || e.key === "Tab") acceptSuggest();
+  else if (e.key === "Escape") { dismissedAt = suggest.range ? suggest.range.from : -1; closeSuggest(); }
+  else return false;
+  e.preventDefault();
+  return true;
+}
+$("editor").addEventListener("keydown", handleKey);
 $("editor").addEventListener("blur", () => setTimeout(closeSuggest, 150));
+// Ctrl+click (Cmd+click on a Mac) a link chip to open that page, or create it if it isn't written yet.
+$("visual").addEventListener("click", (e) => {
+  const chip = e.target.closest(".sw-wiki");
+  if (!chip || !(e.ctrlKey || e.metaKey) || !site) return;
+  e.preventDefault();
+  const page = findPage(chip.dataset.target);
+  if (page) openPage(page.path);
+  else createPage(chip.dataset.target, pageByPath(current)?.folder);
+});
+$("visual").addEventListener("focusout", () => setTimeout(() => { if (!visual?.hasFocus()) closeSuggest(); }, 150));
 
 // ---------- preview, browser, sharing ----------
 $("reload-preview").onclick = () => { const f = $("preview"); f.src = f.src; };
@@ -473,7 +591,10 @@ T.event.listen("site-changed", async () => {
     if (current && !pageByPath(current)) current = null; // the page was deleted or moved
     if (current && !dirty) {
       const text = await invoke("read_page", { path: current });
-      if (text !== $("editor").value && document.activeElement !== $("editor")) $("editor").value = text;
+      if (text !== $("editor").value && !editorFocused()) {
+        $("editor").value = text;
+        if (mode === "visual" && visual) loadVisual();
+      }
     }
     render();
   } catch (e) { toast(String(e)); }
@@ -483,6 +604,8 @@ window.addEventListener("beforeunload", () => { if (dirty) saveNow(); });
 
 // ---------- go ----------
 (async () => {
+  await initVisual();
+  setMode(storage("editorMode") || "visual");
   const given = await invoke("startup_site").catch(() => null);
   const last = given || storage("lastSite");
   if (last) await openSite(last);

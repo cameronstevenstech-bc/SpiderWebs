@@ -4,13 +4,16 @@ A minimal desktop app for building a website from a folder of Markdown pages.
 Link pages with `[[double brackets]]`, see how they connect in a spiderweb view,
 preview the site on a real local web server, and share it with people on the same Wi-Fi.
 
-Status: **milestone 1** (core slice). Windows and Linux. Built with Rust and Tauri 2.
+Status: **milestone 2** (visual editor), version 0.2.0. Windows and Linux. Built with Rust and Tauri 2.
 
-## What works in milestone 1
+## What works so far
 
 - Open a site folder, or create an example site
 - Page list in hierarchy order (Home → primary → secondary → tertiary), with link counts and problem badges
-- Markdown editor (source mode) with autosave, formatting buttons, Ctrl+B / Ctrl+I / Ctrl+S
+- **Visual editor** (new in 0.2.0): edit the page as it will look, with no Markdown symbols showing. Only things the published site can show are offered: headings 1–4, bold, italic, strikethrough, lists, task lists, quotes, tables, dividing lines, code and links
+- **Markdown mode**: switch to the plain text at any time with the Visual / Markdown buttons; the app remembers your choice
+- Autosave, formatting buttons, Ctrl+B / Ctrl+I / Ctrl+S (and Ctrl+Z / Ctrl+Y in visual mode)
+- In visual mode, `[[links]]` show as chips: blue for written pages, dashed amber for pages not written yet. Ctrl+click a chip to open (or create) that page
 - Type `[[` to link: suggests existing pages and pages linked elsewhere but not yet written; can create the new page
 - Live preview beside the editor, rebuilt on every save
 - Spiderweb view: colour by health, section, status or level; arrange by clicks from Home or by page level; click a node to open it, or click a "not written" node to create it
@@ -20,7 +23,7 @@ Status: **milestone 1** (core slice). Windows and Linux. Built with Rust and Tau
 - Problems listed in plain language: orphan pages, links to unwritten pages, missing parents, too-deep pages, broken page settings, duplicate addresses
 - Edits made in other programs are picked up automatically
 
-Not yet (later milestones): rich (WYSIWYG) editing, Word/OpenOffice import, publishing to a host over SFTP, site search, themes and appearance settings, page settings panel.
+Not yet (later milestones): Word/OpenOffice import, publishing to a host over SFTP, site search, themes and appearance settings, page settings panel.
 
 ## Project layout
 
@@ -29,7 +32,9 @@ crates/spiderwebs-core     the site model: pages, [[links]], levels, health chec
 crates/spiderwebs-server   the local preview server (and same-network sharing)
 crates/spiderwebs-cli      `spiderwebs` command-line tool for testing without the app
 app/src-tauri              the desktop app (Rust side: commands the interface calls)
-app/ui                     the interface (plain HTML, CSS and JavaScript, no build step)
+app/ui                     the interface (plain HTML, CSS and JavaScript)
+app/ui/vendor/editor.js    the visual editor, prebuilt from app/editor (committed, so you don't need Node.js)
+app/editor                 source of the visual editor (Milkdown, MIT licence)
 ```
 
 ## A site folder
@@ -95,6 +100,31 @@ WEBKIT_DISABLE_DMABUF_RENDERER=1 cargo run -p spiderwebs-app -- ~/my-site
 ```
 
 See [Tauri: Linux graphics issues](https://v2.tauri.app/develop/debug/linux-graphics/).
+
+## The visual editor
+
+The visual editor is [Milkdown](https://milkdown.dev) 7 (built on ProseMirror and remark, MIT licence),
+bundled into one file, `app/ui/vendor/editor.js`. That file is committed, so building the app needs only Rust.
+
+Things to know:
+
+- **Page settings** (the `---` block at the top) are hidden in visual mode and kept exactly as they are.
+  To change them, switch to Markdown mode. A settings panel comes in a later milestone.
+- **Visual mode rewrites the Markdown in a standard style when you edit** (not when you only open a page):
+  `*` bullets become `-`, tables are padded into columns, `***` rules become `---`, a line break written
+  as two spaces becomes `\`, and a stray `[` becomes `\[`. The published page is the same: this was checked
+  by building pages before and after and comparing the HTML. If you care about the exact text of a page,
+  edit it in Markdown mode.
+- Pictures with relative paths (`assets/logo.png`) don't show inside the visual editor yet; they show in the preview.
+- Task-list boxes show as ☐ / ☑ but can't be ticked by clicking yet; change `[ ]` to `[x]` in Markdown mode.
+
+To change the visual editor itself you need Node.js (22 or later):
+
+```bash
+cd app/editor
+npm install
+npm run build      # writes app/ui/vendor/editor.js
+```
 
 ## Command-line tool
 

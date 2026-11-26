@@ -1,0 +1,14 @@
+{
+  "name": "spiderwebs-editor",
+  "version": "0.2.0",
+  "description": "SpiderWebs visual editor bundle (Milkdown)",
+  "scripts": {
+    "build": "esbuild src/editor.js --bundle --minify --format=iife --target=es2020 --legal-comments=linked --outfile=../ui/vendor/editor.js"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@milkdown/kit": "^7.23.0",
+    "esbuild": "^0.28.2"
+  },
+  "private": true
+}

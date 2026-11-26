@@ -51,17 +51,28 @@
       <section id="view-editor" class="view">
         <div class="toolbar">
           <span class="crumbs" id="crumbs"></span>
+          <span class="modes" role="group" aria-label="Editing mode" id="modes">
+            <button data-mode="visual" title="Edit the page as it will look">Visual</button>
+            <button data-mode="markdown" title="Edit the Markdown text">Markdown</button>
+          </span>
           <span class="spacer"></span>
+          <button class="tool" data-md="text" title="Normal text">¶</button>
           <button class="tool" data-md="h1" title="Heading 1">H1</button>
           <button class="tool" data-md="h2" title="Heading 2">H2</button>
+          <button class="tool" data-md="h3" title="Heading 3">H3</button>
           <button class="tool" data-md="bold" title="Bold (Ctrl+B)"><b>B</b></button>
           <button class="tool" data-md="italic" title="Italic (Ctrl+I)"><i>I</i></button>
-          <button class="tool" data-md="list" title="Bulleted list">• List</button>
+          <button class="tool" data-md="strike" title="Strikethrough"><s>S</s></button>
+          <button class="tool" data-md="list" title="Bulleted list">•</button>
+          <button class="tool" data-md="numbered" title="Numbered list">1.</button>
           <button class="tool" data-md="quote" title="Quote">“ ”</button>
+          <button class="tool" data-md="table" title="Insert a table">▦</button>
+          <button class="tool" data-md="rule" title="Dividing line">—</button>
           <button class="tool accent" data-md="wiki" title="Link to a page">[[ ]]</button>
         </div>
         <div class="editor-wrap">
-          <textarea id="editor" spellcheck="true" aria-label="Page text"></textarea>
+          <textarea id="editor" spellcheck="true" aria-label="Page text (Markdown)"></textarea>
+          <div id="visual" class="visual" spellcheck="true" aria-label="Page text" hidden></div>
           <div id="suggest" class="suggest" role="listbox" hidden></div>
         </div>
         <div class="statusbar" id="statusbar"></div>
@@ -127,6 +138,7 @@
 
   <div id="toast" class="toast" role="status" hidden></div>
 </div>
+<script src="vendor/editor.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
