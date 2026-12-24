@@ -14,16 +14,14 @@
       <svg width="24" height="24" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><polygon points="13,2 23,8 23,18 13,24 3,18 3,8"/><polygon points="13,7 18,10 18,16 13,19 8,16 8,10"/><line x1="13" y1="2" x2="13" y2="24"/><line x1="3" y1="8" x2="23" y2="18"/><line x1="23" y1="8" x2="3" y2="18"/></svg>
       <span>SpiderWebs</span>
     </div>
-    <button id="site-button" class="btn" title="Open another site" hidden></button>
+    <button id="site-button" class="btn" title="Your site. Click to open a different one" hidden></button>
     <nav class="tabs" aria-label="Views" id="tabs" hidden>
-      <button data-view="editor" class="tab active">Editor</button>
-      <button data-view="web" class="tab">Web</button>
-      <button data-view="files" class="tab">Files</button>
+      <button data-view="editor" class="tab active" title="Write and edit your pages">Editor</button>
+      <button data-view="web" class="tab" title="See how your pages link together">Web</button>
+      <button data-view="files" class="tab" title="See every page and its details in one table">Files</button>
     </nav>
     <div class="topbar-right" id="topbar-right" hidden>
-      <button class="pill" id="server-pill"><span class="dot"></span><span id="server-text">Server on</span></button>
-      <button class="btn" id="share-button">Share</button>
-      <button class="btn primary" id="browser-button">Open in browser</button>
+      <button class="pill" id="server-pill"><span class="dot"></span><svg id="share-icon" width="15" height="15" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true" hidden><path fill-rule="evenodd" d="M1 1h7v7H1zM2.5 2.5v4h4v-4zM10 1h7v7h-7zM11.500 2.5v4h4v-4zM1 10h7v7H1zM2.5 11.5v4h4v-4z"/><path d="M3.700 3.700h1.600v1.600H3.700zM12.700 3.700h1.600v1.600h-1.600zM3.700 12.700h1.600v1.600H3.700zM10 10h2v2h-2zM12 12h2v2h-2zM15 10h2v2h-2zM10 14h2v3h-2zM15 13h2v1.500h-2zM13.500 15.500h3.500V17h-3.500z"/></svg><span id="server-text">Server on</span></button>
     </div>
   </header>
 
@@ -41,7 +39,7 @@
 
   <div id="workspace" class="workspace" hidden>
     <aside class="sidebar" aria-label="Pages">
-      <div class="sidebar-head"><span class="label">Pages</span><button class="btn small" id="new-page-button">+ New page</button></div>
+      <div class="sidebar-head"><span class="label">Pages</span><button class="btn small" id="new-page-button" title="Add a page to your site">+ New page</button></div>
       <ul id="tree" class="tree"></ul>
       <div class="sidebar-foot" id="summary"></div>
     </aside>
@@ -52,23 +50,23 @@
         <div class="toolbar">
           <span class="crumbs" id="crumbs"></span>
           <span class="modes" role="group" aria-label="Editing mode" id="modes">
-            <button data-mode="visual" title="Edit the page as it will look">Visual</button>
-            <button data-mode="markdown" title="Edit the Markdown text">Markdown</button>
+            <button data-mode="visual" title="Edit the page much as visitors will see it">Visual</button>
+            <button data-mode="markdown" title="Edit the plain Markdown text behind the page">Markdown</button>
           </span>
           <span class="spacer"></span>
-          <button class="tool" data-md="text" title="Normal text">¶</button>
-          <button class="tool" data-md="h1" title="Heading 1">H1</button>
-          <button class="tool" data-md="h2" title="Heading 2">H2</button>
-          <button class="tool" data-md="h3" title="Heading 3">H3</button>
+          <button class="tool" data-md="text" title="Normal text: turn a heading back into a paragraph">¶</button>
+          <button class="tool" data-md="h1" title="Heading 1: the page title. Use one per page">H1</button>
+          <button class="tool" data-md="h2" title="Heading 2: a main section">H2</button>
+          <button class="tool" data-md="h3" title="Heading 3: a smaller section inside a main one">H3</button>
           <button class="tool" data-md="bold" title="Bold (Ctrl+B)"><b>B</b></button>
           <button class="tool" data-md="italic" title="Italic (Ctrl+I)"><i>I</i></button>
-          <button class="tool" data-md="strike" title="Strikethrough"><s>S</s></button>
+          <button class="tool" data-md="strike" title="Strikethrough: cross out text"><s>S</s></button>
           <button class="tool" data-md="list" title="Bulleted list">•</button>
-          <button class="tool" data-md="numbered" title="Numbered list">1.</button>
-          <button class="tool" data-md="quote" title="Quote">“ ”</button>
+          <button class="tool" data-md="numbered" title="Numbered list: for steps in order">1.</button>
+          <button class="tool" data-md="quote" title="Quote: set text apart from the rest">“ ”</button>
           <button class="tool" data-md="table" title="Insert a table">▦</button>
-          <button class="tool" data-md="rule" title="Dividing line">—</button>
-          <button class="tool accent" data-md="wiki" title="Link to a page">[[ ]]</button>
+          <button class="tool" data-md="rule" title="Dividing line across the page">—</button>
+          <button class="tool accent" data-md="wiki" title="Link to another page. Pick one, or type a new name to create it">[[ ]]</button>
         </div>
         <div class="editor-wrap">
           <textarea id="editor" spellcheck="true" aria-label="Page text (Markdown)"></textarea>
@@ -82,10 +80,10 @@
       <!-- Web view -->
       <section id="view-web" class="view" hidden>
         <div class="toolbar">
-          <label>Colour by
+          <label title="Choose what the colours in the web mean">Colour by
             <select id="colour-by"><option value="health">Health</option><option value="section">Section</option><option value="status">Status</option><option value="level">Level</option></select>
           </label>
-          <label>Arrange by
+          <label title="Choose what decides how far a page sits from Home">Arrange by
             <select id="arrange-by"><option value="clicks">Clicks from Home</option><option value="level">Page levels</option></select>
           </label>
           <span class="spacer"></span>
@@ -98,7 +96,7 @@
       <section id="view-files" class="view" hidden>
         <div class="table-wrap">
           <table class="files">
-            <thead><tr><th>Page</th><th>File</th><th>Level</th><th>Status</th><th>Menu</th><th class="num">Links in</th><th class="num">Links out</th><th class="num">Clicks</th><th>Health</th></tr></thead>
+            <thead><tr><th>Page</th><th>File</th><th title="How deep the page sits: Home, then primary, secondary and tertiary pages">Level</th><th title="Ready pages are published. Drafts are not">Status</th><th title="Whether the page appears in your site's menu">Menu</th><th class="num" title="How many links lead to this page">Links in</th><th class="num" title="How many links this page has to other pages">Links out</th><th class="num" title="How many clicks it takes to get here from Home">Clicks</th><th title="Problems worth fixing before you publish">Health</th></tr></thead>
             <tbody id="files-body"></tbody>
           </table>
         </div>
@@ -106,7 +104,7 @@
     </main>
 
     <aside class="side" aria-label="Preview and connections" id="side">
-      <div class="side-head"><span class="label">Preview</span><button class="btn small" id="reload-preview" title="Reload preview">Reload</button></div>
+      <div class="side-head"><span class="label">Preview</span><button class="btn small" id="reload-preview" title="Load the preview again. It normally updates by itself">Reload</button></div>
       <iframe id="preview" title="Page preview"></iframe>
       <div class="side-section">
         <span class="label">Linked from</span>
@@ -124,17 +122,20 @@
   <div id="share-panel" class="popover" hidden>
     <h2>Share on this network</h2>
     <div id="share-on">
-      <p>People on the same Wi-Fi or phone hotspot can view this site. They need the address and code below. It's view-only, and stops when you close SpiderWebs.</p>
-      <div class="share-box"><span class="muted small">Address</span><strong id="share-address"></strong><span class="muted small">Code</span><strong id="share-code" class="code"></strong></div>
-      <p class="muted small">Café and hotel Wi-Fi often blocks this. If it doesn't work, try a phone hotspot.</p>
-      <button class="btn" id="share-stop">Stop sharing</button>
+      <p id="share-scan">Point a phone's camera at this to view the site. The phone must be on the same Wi-Fi or hotspot as this computer.</p>
+      <svg id="share-qr" class="share-qr" role="img" aria-label="QR code that opens the shared site"></svg>
+      <p id="share-type">No camera? Type this address, then the code:</p>
+      <div class="share-box"><span class="muted small">Address</span><button class="linklike" id="share-address" title="Open the shared site in your browser, as visitors see it"></button><span class="muted small">Code</span><strong id="share-code" class="code"></strong></div>
+      <p class="muted small">Anyone on this network with the QR code or the 6-digit code can view the site, but not change it. Both stop working when you stop sharing or close SpiderWebs.</p>
+      <p class="muted small">Visitors can't connect? This computer's firewall may be blocking them. It must allow incoming connections to SpiderWebs on TCP port <span class="share-port">8080</span>. Café and hotel Wi-Fi often blocks sharing too, so try a phone hotspot there.</p>
+      <button class="btn" id="share-stop" title="Visitors lose access, and the QR code and 6-digit code stop working">Stop sharing</button>
     </div>
     <div id="share-off">
-      <p>Let people on the same Wi-Fi view this site in their own browser, using a 6-digit code.</p>
-      <p class="muted small">Your computer may ask whether to allow SpiderWebs on the network. Allow it on home or office networks only.</p>
+      <p>Let people on the same Wi-Fi view this site on their own phone or computer, by scanning a QR code or typing a 6-digit code.</p>
+      <p class="muted small"><b>About your firewall:</b> sharing lets other devices on this network connect to this computer, on TCP port <span class="share-port">8080</span>. Your firewall may ask you to allow this, or block it without asking. Allow it only on networks you trust, such as home or work.</p>
       <button class="btn primary" id="share-start">Start sharing</button>
     </div>
-    <button class="btn small close" id="share-close" aria-label="Close">×</button>
+    <button class="btn small close" id="share-close" title="Close this panel. Sharing carries on if it's turned on" aria-label="Close">×</button>
   </div>
 
   <div id="toast" class="toast" role="status" hidden></div>

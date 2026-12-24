@@ -37,8 +37,11 @@ code { font-family: var(--mono); font-size: 0.9em; background: var(--soft); padd
 .pill { border: 1px solid transparent; font-family: inherit; cursor: pointer; display: flex; align-items: center; gap: 7px; min-height: 30px; padding: 0 12px; border-radius: 15px; background: var(--good-bg); color: var(--good-text); font-size: 12px; }
 .pill:hover { border-color: currentColor; }
 .pill .dot { width: 8px; height: 8px; border-radius: 50%; background: #009E73; }
-.pill.sharing { background: #FFF4E0; color: var(--warn-text); }
-.pill.sharing .dot { background: var(--warn); }
+.pill.sharing { background: #FFF4E0; color: var(--warn-text); font-weight: 600; }
+.pill.sharing .dot { display: none; }
+.pill svg[hidden] { display: none; }
+.linklike { justify-self: start; padding: 0; border: 0; background: none; color: var(--accent-dark); font-weight: 700; font-size: inherit; text-decoration: underline; cursor: pointer; }
+.linklike:disabled { color: var(--text); text-decoration: none; cursor: default; }
 
 /* Start screen */
 .start { flex: 1; display: flex; align-items: center; justify-content: center; padding: 24px; }
@@ -162,10 +165,13 @@ table.files { width: 100%; border-collapse: collapse; background: var(--surface)
 .files .file { font-family: var(--mono); font-size: 12px; color: var(--muted); }
 
 /* Popover and toast */
-.popover { position: fixed; top: 56px; right: 16px; width: 380px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 16px 40px rgba(0,0,0,.18); padding: 18px 20px; z-index: 20; }
+.popover { position: fixed; top: 56px; right: 16px; width: 380px; max-height: calc(100vh - 72px); overflow-y: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 16px 40px rgba(0,0,0,.18); padding: 18px 20px; z-index: 20; }
 .popover h2 { margin: 0 0 8px; font-size: 17px; }
 .popover p { line-height: 1.5; margin: 8px 0; }
 .popover .close { position: absolute; top: 12px; right: 12px; }
+/* Always black on white, whatever the app's colours, so cameras can read it. */
+.share-qr { display: block; width: 220px; height: 220px; margin: 10px auto; background: #fff; border: 1px solid var(--border); border-radius: 8px; shape-rendering: crispEdges; }
+.share-qr[hidden] { display: none; }
 .share-box { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; align-items: baseline; padding: 12px; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; margin: 10px 0; }
 .share-box .code { font-size: 24px; letter-spacing: 0.15em; font-family: var(--mono); }
 .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #1B1F24; color: #fff; padding: 10px 16px; border-radius: 8px; z-index: 30; max-width: 80%; }

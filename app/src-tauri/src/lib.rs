@@ -60,6 +60,18 @@ struct LinkView {
 struct ShareView {
     code: String,
     address: String,
+    /// The address with the code included. `None` if this computer isn't on a network.
+    link: Option<String>,
+    /// The same link as a QR code.
+    qr: Option<QrView>,
+}
+
+#[derive(Serialize)]
+struct QrView {
+    /// Width and height in squares, including the blank margin scanners need.
+    size: i32,
+    /// SVG path data for the dark squares.
+    path: String,
 }
 
 #[derive(Serialize)]
@@ -140,11 +152,32 @@ fn view(site: &Site, name: &str, server: &PreviewServer) -> SiteView {
         links,
         issues: issues.iter().map(|i| site.describe(i)).collect(),
         preview_url: server.local_url(name),
-        share: server.share_code().map(|code| ShareView {
-            code: code.to_string(),
-            address: format!("http://{}:{}/", lan_ip().unwrap_or_else(|| "<this computer's address>".into()), server.port),
+        share: server.share_code().map(|code| {
+            let ip = lan_ip();
+            let link = ip.as_ref().map(|ip| format!("http://{ip}:{}/?code={code}", server.port));
+            ShareView {
+                code: code.to_string(),
+                address: format!("http://{}:{}/", ip.as_deref().unwrap_or("<this computer's address>"), server.port),
+                qr: link.as_deref().and_then(qr),
+                link,
+            }
         }),
     }
+}
+
+/// Draw text as a QR code, with the standard margin of four squares.
+fn qr(text: &str) -> Option<QrView> {
+    const MARGIN: i32 = 4;
+    let code = qrcodegen::QrCode::encode_text(text, qrcodegen::QrCodeEcc::Medium).ok()?;
+    let mut path = String::new();
+    for y in 0..code.size() {
+        for x in 0..code.size() {
+            if code.get_module(x, y) {
+                path.push_str(&format!("M{},{}h1v1h-1z", x + MARGIN, y + MARGIN));
+            }
+        }
+    }
+    Some(QrView { size: code.size() + 2 * MARGIN, path })
 }
 
 /// This computer's address on the local network (no data is sent).
@@ -159,10 +192,24 @@ fn ensure_server(state: &AppState, reach: Reach) -> Res<()> {
     if server.as_ref().is_some_and(|s| s.reach == reach) {
         return Ok(());
     }
-    if let Some(old) = server.take() {
+    let old_port = server.take().map(|old| {
+        let port = old.port;
         old.stop();
+        port
+    });
+    let mut start = PreviewServer::start(reach, PREVIEW_PORT);
+    if old_port == Some(PREVIEW_PORT) {
+        // The old server can take a moment to let go of the port. Wait for it, so the address
+        // (and any firewall rule for it) stays the same when sharing starts or stops.
+        for _ in 0..30 {
+            if start.is_ok() {
+                break;
+            }
+            thread::sleep(Duration::from_millis(100));
+            start = PreviewServer::start(reach, PREVIEW_PORT);
+        }
     }
-    let s = PreviewServer::start(reach, PREVIEW_PORT)
+    let s = start
         .or_else(|_| PreviewServer::start(reach, 0))
         .map_err(|e| format!("could not start the preview server: {e}"))?;
     *server = Some(s);
@@ -198,8 +245,10 @@ fn current_view(state: &AppState) -> Res<SiteView> {
 fn open_site(app: AppHandle, state: State<AppState>, path: String) -> Res<SiteView> {
     let root = PathBuf::from(&path).canonicalize().map_err(|e| format!("{path}: {e}"))?;
     let site = rebuild(&root)?;
-    let reach = state.server.lock().unwrap().as_ref().map(|s| s.reach).unwrap_or(Reach::ThisComputer);
-    ensure_server(&state, reach)?;
+    // Sharing is a choice made for one site, so opening a different one stops it.
+    let same_site = state.site.lock().unwrap().as_ref().is_some_and(|s| s.root == root);
+    let reach = if same_site { state.server.lock().unwrap().as_ref().map(|s| s.reach) } else { None };
+    ensure_server(&state, reach.unwrap_or(Reach::ThisComputer))?;
     let name_source = site
         .config
         .name

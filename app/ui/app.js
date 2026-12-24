@@ -37,10 +37,8 @@ function storage(key, value) {
 }
 const pageByPath = (p) => site?.pages.find((x) => x.path === p);
 const pageById = (id) => site?.pages[id];
-const previewBase = () => {
-  const m = /:(\d+)\/?$/.exec(site?.preview_url || "");
-  return `http://127.0.0.1:${m ? m[1] : 8080}/`;
-};
+const previewPort = () => /:(\d+)\/?$/.exec(site?.preview_url || "")?.[1] ?? 8080;
+const previewBase = () => `http://127.0.0.1:${previewPort()}/`;
 const levelName = (l) => (l === 0 ? "Home" : ["", "Primary", "Secondary", "Tertiary"][l] || (l == null ? "Unlinked" : `${l} deep`));
 
 // ---------- start ----------
@@ -90,8 +88,9 @@ function render() {
   $("site-button").textContent = site.title + " ▾";
   const sharing = !!site.share;
   $("server-pill").classList.toggle("sharing", sharing);
-  $("server-pill").title = sharing ? "Show the address and code to share" : "Open your site's home page in the browser";
-  $("server-text").textContent = sharing ? "Sharing on this network" : site.preview_url.replace(/^http:\/\//, "").replace(/\/$/, "") + " ↗";
+  $("share-icon").toggleAttribute("hidden", !sharing);
+  $("server-pill").title = (sharing ? "Sharing on this network.\n" : "") + "Click: open this page in your browser\nShift+click or right-click: " + (sharing ? "show the QR code, or stop sharing" : "share on this network");
+  $("server-text").textContent = site.preview_url.replace(/^http:\/\//, "").replace(/\/$/, "") + (sharing ? " · Sharing" : " ↗");
   renderTree();
   renderSide();
   renderStatus();
@@ -122,10 +121,10 @@ function hierarchyOrder() {
 }
 
 function badge(p) {
-  if (p.status === "error") return '<span class="badge error">× settings</span>';
-  if (p.health === "orphan") return '<span class="badge orphan">! orphan</span>';
-  if (p.status === "draft") return '<span class="badge draft">draft</span>';
-  if (p.health === "unwritten") return '<span class="badge unwritten">gap</span>';
+  if (p.status === "error") return '<span class="badge error" title="The settings at the top of this page have a mistake">× settings</span>';
+  if (p.health === "orphan") return '<span class="badge orphan" title="No other page links here, so visitors may not find it">! orphan</span>';
+  if (p.status === "draft") return '<span class="badge draft" title="Still a draft, so it isn’t published or shared">draft</span>';
+  if (p.health === "unwritten") return '<span class="badge unwritten" title="This page links to a page you haven’t written yet">gap</span>';
   return "";
 }
 
@@ -135,7 +134,7 @@ function renderTree() {
     .map((p) => {
       const indent = 8 + Math.min(p.level ?? 0, 4) * 16;
       const icon = p.is_home ? "⌂ " : "";
-      return `<li><button data-path="${esc(p.path)}" class="${p.path === current ? "current" : ""}" style="padding-left:${indent}px" title="${esc(p.path)}"><span class="t">${icon}${esc(p.title)}</span>${badge(p)}<span class="n">${p.links_in}</span></button></li>`;
+      return `<li><button data-path="${esc(p.path)}" class="${p.path === current ? "current" : ""}" style="padding-left:${indent}px" title="Open ${esc(p.title)} (${esc(p.path)})"><span class="t">${icon}${esc(p.title)}</span>${badge(p)}<span class="n" title="${p.links_in === 1 ? "1 link leads" : p.links_in + " links lead"} to this page">${p.links_in}</span></button></li>`;
     })
     .join("");
   ul.querySelectorAll("button").forEach((b) => (b.onclick = () => openPage(b.dataset.path)));
@@ -150,15 +149,15 @@ function renderSide() {
   if (!p) { inList.innerHTML = outList.innerHTML = ""; return; }
   const from = [...new Set(site.links.filter((l) => l.to === p.id && l.from !== p.id).map((l) => l.from))];
   inList.innerHTML = from.length
-    ? from.map((id) => `<li><button data-path="${esc(pageById(id).path)}">${esc(pageById(id).title)}</button></li>`).join("")
+    ? from.map((id) => `<li><button data-path="${esc(pageById(id).path)}" title="Open this page">${esc(pageById(id).title)}</button></li>`).join("")
     : '<li class="empty">No page links here yet.</li>';
   const outs = site.links.filter((l) => l.from === p.id);
   const uniq = [];
   outs.forEach((l) => { if (!uniq.some((u) => u.to === l.to && u.name === l.name)) uniq.push(l); });
   outList.innerHTML = uniq.length
     ? uniq.map((l) => l.to != null
-        ? `<li><button data-path="${esc(pageById(l.to).path)}">${esc(pageById(l.to).title)}</button></li>`
-        : `<li class="missing"><button data-create="${esc(l.name)}" title="Create this page">${esc(l.name)} · create</button></li>`).join("")
+        ? `<li><button data-path="${esc(pageById(l.to).path)}" title="Open this page">${esc(pageById(l.to).title)}</button></li>`
+        : `<li class="missing"><button data-create="${esc(l.name)}" title="This page isn’t written yet. Click to create it">${esc(l.name)} · create</button></li>`).join("")
     : '<li class="empty">This page links to no other page.</li>';
   document.querySelectorAll(".linklist button").forEach((b) => {
     b.onclick = () => (b.dataset.path ? openPage(b.dataset.path) : createPage(b.dataset.create));
@@ -635,22 +634,37 @@ $("visual").addEventListener("focusout", () => setTimeout(() => { if (!visual?.h
 
 // ---------- preview, browser, sharing ----------
 $("reload-preview").onclick = () => { const f = $("preview"); f.src = f.src; };
-$("browser-button").onclick = () => {
+// The site link: click opens the page being edited in the browser, on this computer's own address.
+// Shift+click (or right-click) opens the sharing panel.
+const toggleSharePanel = () => { drawShare(); $("share-panel").hidden = !$("share-panel").hidden; };
+$("server-pill").oncontextmenu = (e) => { e.preventDefault(); toggleSharePanel(); };
+$("server-pill").onclick = (e) => {
+  if (e.shiftKey) return toggleSharePanel();
   const p = pageByPath(current);
   invoke("plugin:opener|open_url", { url: site.preview_url + (p ? p.url : "") }).catch((e) => toast(String(e)));
-};
-// The site indicator: opens the site's home page, or the sharing details while sharing.
-$("server-pill").onclick = () => {
-  if (site.share) { drawShare(); $("share-panel").hidden = false; return; }
-  invoke("plugin:opener|open_url", { url: site.preview_url }).catch((e) => toast(String(e)));
 };
 function drawShare() {
   const on = !!site?.share;
   $("share-on").hidden = !on;
   $("share-off").hidden = on;
-  if (on) { $("share-address").textContent = site.share.address; $("share-code").textContent = site.share.code; }
+  document.querySelectorAll(".share-port").forEach((el) => (el.textContent = previewPort()));
+  if (!on) return;
+  const { address, code, qr } = site.share;
+  $("share-address").textContent = address;
+  $("share-address").disabled = !qr;
+  $("share-code").textContent = code;
+  $("share-scan").hidden = !qr;
+  $("share-qr").toggleAttribute("hidden", !qr);
+  $("share-type").textContent = qr ? "No camera? Type this address, then the code:" : "This computer doesn't seem to be on a network. Connect it to Wi-Fi, then start sharing again.";
+  if (qr) {
+    $("share-qr").setAttribute("viewBox", `0 0 ${qr.size} ${qr.size}`);
+    $("share-qr").innerHTML = `<path fill="#000" d="${qr.path}"/>`;
+  }
 }
-$("share-button").onclick = () => { drawShare(); $("share-panel").hidden = !$("share-panel").hidden; };
+// Opens the shared address, code included, so you see the site as a visitor does.
+$("share-address").onclick = () => {
+  if (site?.share?.link) invoke("plugin:opener|open_url", { url: site.share.link }).catch((e) => toast(String(e)));
+};
 $("share-close").onclick = () => ($("share-panel").hidden = true);
 $("share-start").onclick = async () => {
   try { site = await invoke("set_sharing", { on: true }); drawShare(); render(); } catch (e) { toast(String(e), 6000); }

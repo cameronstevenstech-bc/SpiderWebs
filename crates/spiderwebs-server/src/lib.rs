@@ -140,9 +140,11 @@ fn handle(inner: &Inner, request: Request) -> io::Result<()> {
         let has_cookie = header(&request, "Cookie").is_some_and(|c| c.split(';').any(|p| p.trim() == format!("sw_share={code}")));
         let given = query.split('&').find_map(|kv| kv.strip_prefix("code=")).map(|c| c.trim());
         if given == Some(code.as_str()) {
+            // `Lax`, not `Strict`: a scanned QR code opens the link from another app, and browsers
+            // can hold back a `Strict` cookie then, which would ask for the code again.
             let resp = Response::empty(303)
                 .with_header(hdr("Location", path))
-                .with_header(hdr("Set-Cookie", &format!("sw_share={code}; Path=/; HttpOnly; SameSite=Strict")));
+                .with_header(hdr("Set-Cookie", &format!("sw_share={code}; Path=/; HttpOnly; SameSite=Lax")));
             return request.respond(resp);
         }
         if !has_cookie {
