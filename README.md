@@ -1,5 +1,7 @@
 # SpiderWebs
 
+*A silly, but hopefully useful, Markdown to HTML website builder for people who want to share ideas, freely.*
+
 A minimal desktop app for building a website from a folder of Markdown pages.
 Link pages with `[[double brackets]]`, see how they connect in a spiderweb view,
 preview the site on a real local web server, and share it with people on the same Wi-Fi.
