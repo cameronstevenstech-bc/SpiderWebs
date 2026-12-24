@@ -70,7 +70,7 @@ const wikiSchema = $nodeSchema("wiki_link", () => ({
   attrs: { target: { default: "" }, label: { default: "" } },
   toDOM: (node) => [
     "span",
-    { class: isWritten(node.attrs.target) ? "sw-wiki" : "sw-wiki sw-unwritten", "data-type": "wiki", "data-target": node.attrs.target, "data-label": node.attrs.label, title: `Link to page: ${node.attrs.target} (click for options, Ctrl+click to follow)` },
+    { class: isWritten(node.attrs.target) ? "sw-wiki" : "sw-wiki sw-unwritten", "data-type": "wiki", "data-target": node.attrs.target, "data-label": node.attrs.label },
     node.attrs.label || node.attrs.target,
   ],
   parseDOM: [{

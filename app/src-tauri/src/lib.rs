@@ -256,6 +256,9 @@ fn create_page(state: State<AppState>, title: String, folder: Option<String>) ->
     }
     if !file.exists() {
         fs::write(&file, format!("# {title}\n\n")).map_err(err)?;
+        // Build now, so the preview finds the new page straight away. The page exists even if this
+        // fails, and the watcher then reports the build problem.
+        let _ = rebuild(&root);
     }
     Ok(rel)
 }
