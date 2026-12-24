@@ -110,7 +110,7 @@ code { font-family: var(--mono); font-size: 0.9em; background: var(--soft); padd
 .visual li[data-item-type="task"]::before { content: "☐"; position: absolute; left: -1.4em; color: var(--muted); }
 .visual li[data-item-type="task"][data-checked="true"]::before { content: "☑"; color: var(--good-text); }
 .visual span[data-type="html"] { font-family: var(--mono); font-size: 0.85em; color: var(--muted); background: var(--soft); border-radius: 4px; padding: 0 4px; }
-.visual .sw-wiki { color: var(--accent-dark); background: var(--tint); border: 1px solid #C9D8FA; border-radius: 6px; padding: 0 6px; white-space: nowrap; cursor: default; }
+.visual .sw-wiki { color: var(--accent-dark); background: var(--tint); border: 1px solid #C9D8FA; border-radius: 6px; padding: 0 6px; white-space: nowrap; cursor: pointer; }
 .visual .sw-wiki.sw-unwritten { color: var(--warn-text); background: #FFF8EC; border: 1px dashed var(--warn); }
 .visual .sw-wiki::before { content: "↗ "; font-size: 0.8em; }
 .visual .ProseMirror-selectednode { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -123,6 +123,8 @@ code { font-family: var(--mono); font-size: 0.9em; background: var(--soft); padd
 .suggest button { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 40px; padding: 0 12px; border: 0; background: transparent; text-align: left; color: var(--text); }
 .suggest button.sel { background: var(--tint); box-shadow: inset 3px 0 0 var(--accent); }
 .suggest .hint { padding: 7px 12px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); }
+.link-bubble { position: absolute; z-index: 5; display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 12px; background: var(--surface); border: 1px solid #B8C0C9; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+.link-bubble[hidden] { display: none; }
 .statusbar { display: flex; gap: 18px; padding: 7px 16px; border-top: 1px solid var(--border); background: var(--surface); font-size: 12px; color: var(--muted); flex-wrap: wrap; }
 .statusbar .saved { margin-left: auto; color: var(--good-text); }
 .statusbar .saving { margin-left: auto; color: var(--muted); }

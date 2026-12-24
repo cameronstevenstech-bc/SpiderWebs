@@ -94,6 +94,7 @@ function render() {
   renderTree();
   renderSide();
   renderStatus();
+  refreshChips();
   if (view === "files") renderFiles();
   if (view === "web") renderWeb();
 }
@@ -552,15 +553,40 @@ function handleKey(e) {
 }
 $("editor").addEventListener("keydown", handleKey);
 $("editor").addEventListener("blur", () => setTimeout(closeSuggest, 150));
-// Ctrl+click (Cmd+click on a Mac) a link chip to open that page, or create it if it isn't written yet.
+// Click a link chip for a small button that opens the page, or creates it if it isn't written yet.
+// Ctrl+click (Cmd+click on a Mac) does the same in one step.
+function followLink(target) {
+  closeBubble();
+  const page = findPage(target);
+  if (page) openPage(page.path);
+  else createPage(target, pageByPath(current)?.folder);
+}
+function closeBubble() { $("link-bubble").hidden = true; }
+function openBubble(chip) {
+  const box = $("link-bubble"), wrap = box.parentElement.getBoundingClientRect(), at = chip.getBoundingClientRect();
+  const target = chip.dataset.target;
+  const page = findPage(target);
+  box.innerHTML = `<span class="muted small">${page ? "Page" : "Not written yet"}</span><button class="btn small primary">${page ? "Open" : "Create"} “${esc(page ? page.title : target)}”</button>`;
+  box.querySelector("button").onclick = () => followLink(target);
+  box.hidden = false;
+  box.style.left = Math.max(8, Math.min(at.left - wrap.left, wrap.width - box.offsetWidth - 8)) + "px";
+  const below = at.bottom - wrap.top + 6;
+  box.style.top = (below + box.offsetHeight > wrap.height ? at.top - wrap.top - box.offsetHeight - 6 : below) + "px";
+}
 $("visual").addEventListener("click", (e) => {
   const chip = e.target.closest(".sw-wiki");
-  if (!chip || !(e.ctrlKey || e.metaKey) || !site) return;
+  if (!chip || !site) return closeBubble();
+  if (!(e.ctrlKey || e.metaKey)) return openBubble(chip);
   e.preventDefault();
-  const page = findPage(chip.dataset.target);
-  if (page) openPage(page.path);
-  else createPage(chip.dataset.target, pageByPath(current)?.folder);
+  followLink(chip.dataset.target);
 });
+$("visual").addEventListener("scroll", closeBubble);
+document.addEventListener("keydown", closeBubble, true);
+document.addEventListener("mousedown", (e) => { if (!e.target.closest("#link-bubble")) closeBubble(); });
+// A link changes from amber to blue when its page is written, and back if the page goes away.
+function refreshChips() {
+  document.querySelectorAll("#visual .sw-wiki").forEach((c) => c.classList.toggle("sw-unwritten", !findPage(c.dataset.target)));
+}
 $("visual").addEventListener("focusout", () => setTimeout(() => { if (!visual?.hasFocus()) closeSuggest(); }, 150));
 
 // ---------- preview, browser, sharing ----------

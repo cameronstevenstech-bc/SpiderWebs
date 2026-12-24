@@ -4,7 +4,7 @@ A minimal desktop app for building a website from a folder of Markdown pages.
 Link pages with `[[double brackets]]`, see how they connect in a spiderweb view,
 preview the site on a real local web server, and share it with people on the same Wi-Fi.
 
-Status: **milestone 2** (visual editor), version 0.2.0. Windows and Linux. Built with Rust and Tauri 2.
+Status: **milestone 2** (visual editor), version 0.2.1. Windows and Linux. Built with Rust and Tauri 2.
 
 ## What works so far
 
@@ -13,7 +13,7 @@ Status: **milestone 2** (visual editor), version 0.2.0. Windows and Linux. Built
 - **Visual editor** (new in 0.2.0): edit the page as it will look, with no Markdown symbols showing. Only things the published site can show are offered: headings 1–4, bold, italic, strikethrough, lists, task lists, quotes, tables, dividing lines, code and links
 - **Markdown mode**: switch to the plain text at any time with the Visual / Markdown buttons; the app remembers your choice
 - Autosave, formatting buttons, Ctrl+B / Ctrl+I / Ctrl+S (and Ctrl+Z / Ctrl+Y in visual mode)
-- In visual mode, `[[links]]` show as chips: blue for written pages, dashed amber for pages not written yet. Ctrl+click a chip to open (or create) that page
+- In visual mode, `[[links]]` show as chips: blue for written pages, dashed amber for pages not written yet. Click a chip for a button that opens (or creates) that page, or Ctrl+click to go straight there
 - Type `[[` to link: suggests existing pages and pages linked elsewhere but not yet written; can create the new page
 - Live preview beside the editor, rebuilt on every save
 - Spiderweb view: colour by health, section, status or level; arrange by clicks from Home or by page level; click a node to open it, or click a "not written" node to create it
