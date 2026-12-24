@@ -141,4 +141,5 @@ cargo run -p spiderwebs-cli -- serve ~/my-site --share
 
 ## Licence
 
-Not chosen yet.
+[MIT](LICENSE), including the theme files, so sites you publish carry no conditions.
+The visual editor's bundled packages are listed in `app/ui/vendor/THIRD-PARTY.txt`.

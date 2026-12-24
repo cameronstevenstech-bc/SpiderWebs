@@ -2,6 +2,7 @@
 name = "spiderwebs-app"
 version = "0.2.1"
 edition = "2024"
+license = "MIT"
 description = "SpiderWebs: a minimal Markdown website manager"
 authors = ["Cameron Stevens <camerons@live.ca>"]
 

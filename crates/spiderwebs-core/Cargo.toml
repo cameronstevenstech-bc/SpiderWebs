@@ -2,6 +2,7 @@
 name = "spiderwebs-core"
 version = "0.1.0"
 edition = "2024"
+license = "MIT"
 
 [dependencies]
 pulldown-cmark = { version = "0.12", default-features = false, features = ["html"] }
