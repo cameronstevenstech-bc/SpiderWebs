@@ -4,7 +4,7 @@ A minimal desktop app for building a website from a folder of Markdown pages.
 Link pages with `[[double brackets]]`, see how they connect in a spiderweb view,
 preview the site on a real local web server, and share it with people on the same Wi-Fi.
 
-Status: **milestone 2** (visual editor), version 0.2.4. Windows and Linux. Built with Rust and Tauri 2.
+Status: **milestone 2** (visual editor), version 0.2.5. Windows and Linux. Built with Rust and Tauri 2.
 
 ## What works so far
 
@@ -139,9 +139,28 @@ cargo run -p spiderwebs-cli -- serve ~/my-site      # preview, rebuild on save
 cargo run -p spiderwebs-cli -- serve ~/my-site --share
 ```
 
-## Installers (later)
+## Installers
 
-`cargo install tauri-cli --version "^2"` then `cargo tauri build` in `app/src-tauri` makes a `.deb` and an AppImage on Linux. Windows installers must be built on Windows.
+GitHub builds the installers (see `.github/workflows/installers.yml`). Pushing a version tag such as `v0.2.5` runs the
+tests, builds every installer, and puts them in a **draft** release to check before publishing. Use **Actions >
+Installers > Run workflow** to build them without making a release.
+
+| Computer | File |
+| --- | --- |
+| Windows | `..._x64-setup.exe` |
+| Mac (Apple and Intel chips) | `..._universal.dmg` |
+| Linux, and Chromebooks with Linux turned on | `..._amd64.deb`, or `..._arm64.deb` for ARM |
+
+The Windows and Mac installers aren't signed yet, so both systems will warn people about them. They're for testing
+until that's done.
+
+To build the Linux installer yourself, in the `app` folder:
+
+```bash
+npx @tauri-apps/cli@2 build --bundles deb
+```
+
+It appears in `target/release/bundle/deb/`.
 
 ## Licence
 
