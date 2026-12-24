@@ -90,7 +90,8 @@ function render() {
   $("site-button").textContent = site.title + " ▾";
   const sharing = !!site.share;
   $("server-pill").classList.toggle("sharing", sharing);
-  $("server-text").textContent = sharing ? "Sharing on this network" : site.preview_url.replace(/^http:\/\//, "").replace(/\/$/, "");
+  $("server-pill").title = sharing ? "Show the address and code to share" : "Open your site's home page in the browser";
+  $("server-text").textContent = sharing ? "Sharing on this network" : site.preview_url.replace(/^http:\/\//, "").replace(/\/$/, "") + " ↗";
   renderTree();
   renderSide();
   renderStatus();
@@ -175,7 +176,8 @@ function renderStatus() {
   const chain = [];
   let c = p;
   while (c && c.parent != null && chain.length < 8) { c = pageById(c.parent); chain.unshift(esc(c.title)); }
-  $("crumbs").innerHTML = (chain.length ? chain.join(" › ") + " › " : "") + `<b>${esc(p.title)}</b>`;
+  $("crumbs").innerHTML = (chain.length ? `<span>${chain.join(" › ")} ›&nbsp;</span>` : "") + `<b>${esc(p.title)}</b>`;
+  $("crumbs").title = $("crumbs").textContent;
 }
 
 function renderFiles() {
@@ -315,6 +317,7 @@ async function initVisual() {
         }
       },
       onWikiQuery: visualSuggest,
+      onActive: (on) => { if (mode === "visual") lightTools(on); },
       isWritten: (target) => !!findPage(target),
       onKey: handleKey,
     });
@@ -341,6 +344,7 @@ function setMode(m) {
   $("visual").hidden = m !== "visual";
   document.querySelectorAll("#modes button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === m)));
   if (m === "visual") loadVisual();
+  else lightTools(markdownTools());
 }
 document.querySelectorAll("#modes button").forEach((b) => (b.onclick = () => setMode(b.dataset.mode)));
 
@@ -363,20 +367,32 @@ function markDirty() {
 }
 
 // ---------- pages ----------
-async function selectPage(path) {
+// `write` puts the cursor in the page, ready to type below the title.
+async function selectPage(path, write = false) {
   const text = await invoke("read_page", { path });
   current = path;
   $("editor").value = text;
   dirty = false;
   dismissedAt = -1;
-  if (mode === "visual" && visual) loadVisual();
+  if (mode === "visual" && visual) {
+    loadVisual();
+    $("visual").scrollTop = 0;
+    if (write) visual.focus();
+  } else {
+    const [fm, body] = splitFront(text);
+    const at = fm.length + (/^# .*(?:\r?\n)*/.exec(body)?.[0].length ?? 0);
+    $("editor").setSelectionRange(at, at);
+    $("editor").scrollTop = 0;
+    if (write) $("editor").focus();
+    lightTools(markdownTools());
+  }
   const p = pageByPath(path);
   $("preview").src = previewBase() + (p ? p.url : "");
 }
 
-async function openPage(path) {
+async function openPage(path, write = false) {
   if (dirty) await saveNow();
-  await selectPage(path);
+  await selectPage(path, write);
   render();
 }
 
@@ -386,7 +402,7 @@ async function createPage(title, folder) {
     const path = await invoke("create_page", { title, folder: folder ?? null });
     site = await invoke("site_view");
     setView("editor");
-    await selectPage(path);
+    await selectPage(path, true);
     render();
     toast(`Created "${title}"`);
   } catch (e) { toast(String(e)); }
@@ -418,7 +434,7 @@ $("new-page-button").onclick = () => {
   const input = $("new-page-input");
   input.focus();
   input.onkeydown = (e) => {
-    if (e.key === "Enter" && input.value.trim()) { createPage(input.value.trim(), pageByPath(current)?.folder); li.remove(); }
+    if (e.key === "Enter" && input.value.trim()) { e.preventDefault(); createPage(input.value.trim(), pageByPath(current)?.folder); li.remove(); }
     if (e.key === "Escape") li.remove();
   };
   input.onblur = () => setTimeout(() => li.remove(), 150);
@@ -469,6 +485,34 @@ document.querySelectorAll(".tool").forEach((b) => {
       else visual.command(name);
     } else MARKDOWN_TOOLS[name]();
   };
+});
+
+// Light the toolbar buttons that match the text at the cursor.
+function lightTools(on) {
+  document.querySelectorAll(".tool").forEach((b) => b.setAttribute("aria-pressed", String(on.has(b.dataset.md))));
+}
+function markdownTools() {
+  const ed = $("editor"), at = ed.selectionStart, on = new Set();
+  const start = ed.value.lastIndexOf("\n", at - 1) + 1;
+  const end = ed.value.indexOf("\n", at);
+  const line = ed.value.slice(start, end === -1 ? undefined : end), col = at - start;
+  const h = /^(#{1,3}) /.exec(line);
+  if (h) on.add("h" + h[1].length);
+  else if (/^\s*[-*+] /.test(line)) on.add("list");
+  else if (/^\s*\d+[.)] /.test(line)) on.add("numbered");
+  else if (/^\s*>/.test(line)) on.add("quote");
+  else if (/^\s*\|/.test(line)) on.add("table");
+  else if (/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(line)) on.add("rule");
+  else on.add("text");
+  const within = (re, name) => { for (const m of line.matchAll(re)) if (col > m.index && col < m.index + m[0].length) on.add(name); };
+  within(/\*\*[^*]+\*\*/g, "bold");
+  within(/(?<!\*)\*[^*\s][^*]*\*(?!\*)/g, "italic");
+  within(/~~[^~]+~~/g, "strike");
+  within(/\[\[[^\[\]]+\]\]/g, "wiki");
+  return on;
+}
+document.addEventListener("selectionchange", () => {
+  if (mode === "markdown" && document.activeElement === $("editor")) lightTools(markdownTools());
 });
 
 // ---------- [[ link suggestions ----------
@@ -558,7 +602,7 @@ $("editor").addEventListener("blur", () => setTimeout(closeSuggest, 150));
 function followLink(target) {
   closeBubble();
   const page = findPage(target);
-  if (page) openPage(page.path);
+  if (page) openPage(page.path, true);
   else createPage(target, pageByPath(current)?.folder);
 }
 function closeBubble() { $("link-bubble").hidden = true; }
@@ -594,6 +638,11 @@ $("reload-preview").onclick = () => { const f = $("preview"); f.src = f.src; };
 $("browser-button").onclick = () => {
   const p = pageByPath(current);
   invoke("plugin:opener|open_url", { url: site.preview_url + (p ? p.url : "") }).catch((e) => toast(String(e)));
+};
+// The site indicator: opens the site's home page, or the sharing details while sharing.
+$("server-pill").onclick = () => {
+  if (site.share) { drawShare(); $("share-panel").hidden = false; return; }
+  invoke("plugin:opener|open_url", { url: site.preview_url }).catch((e) => toast(String(e)));
 };
 function drawShare() {
   const on = !!site?.share;

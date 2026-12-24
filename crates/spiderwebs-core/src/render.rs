@@ -57,7 +57,11 @@ pub fn markdown_to_html(md: &str, root_prefix: &str) -> String {
 
     let mut in_missing = false;
     let events = Parser::new_ext(md, opts).map(|ev| match ev {
-        // Raw HTML is not allowed: show it as text instead.
+        // A line break is harmless. On a line of its own it's only a blank line (the visual editor
+        // in 0.2.0 and 0.2.1 saved blank lines this way), so nothing needs to show.
+        Event::Html(s) if is_br(&s) => Event::Text(CowStr::Borrowed("")),
+        Event::InlineHtml(s) if is_br(&s) => Event::HardBreak,
+        // Other raw HTML is not allowed: show it as text instead.
         Event::Html(s) | Event::InlineHtml(s) => Event::Text(s),
         Event::Start(Tag::Heading { level, id, classes, attrs }) => Event::Start(Tag::Heading {
             level: cap_heading(level),
@@ -91,6 +95,10 @@ pub fn markdown_to_html(md: &str, root_prefix: &str) -> String {
     let mut out = String::new();
     html::push_html(&mut out, events);
     out
+}
+
+fn is_br(s: &str) -> bool {
+    matches!(s.trim().to_ascii_lowercase().as_str(), "<br>" | "<br/>" | "<br />")
 }
 
 fn cap_heading(level: HeadingLevel) -> HeadingLevel {
@@ -131,6 +139,13 @@ mod tests {
             make_page(3, "blog/post.md".into(), "# Post\n[[About]]\n"),
         ];
         Site::from_pages(PathBuf::from("/x"), SiteConfig::default(), pages)
+    }
+
+    #[test]
+    fn line_breaks_are_not_shown_as_text() {
+        let out = markdown_to_html("one\n\n<br />\n\ntwo\n\n| a |\n| --- |\n| <br /> |\n\nx<br>y\n", "");
+        assert!(!out.contains("&lt;br"), "{out}");
+        assert!(out.contains("<p>one</p>") && out.contains("<p>two</p>"), "{out}");
     }
 
     #[test]

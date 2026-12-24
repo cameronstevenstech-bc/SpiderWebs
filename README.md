@@ -4,7 +4,7 @@ A minimal desktop app for building a website from a folder of Markdown pages.
 Link pages with `[[double brackets]]`, see how they connect in a spiderweb view,
 preview the site on a real local web server, and share it with people on the same Wi-Fi.
 
-Status: **milestone 2** (visual editor), version 0.2.1. Windows and Linux. Built with Rust and Tauri 2.
+Status: **milestone 2** (visual editor), version 0.2.2. Windows and Linux. Built with Rust and Tauri 2.
 
 ## What works so far
 
@@ -115,6 +115,9 @@ Things to know:
   as two spaces becomes `\`, and a stray `[` becomes `\[`. The published page is the same: this was checked
   by building pages before and after and comparing the HTML. If you care about the exact text of a page,
   edit it in Markdown mode.
+- Extra blank lines between paragraphs aren't kept: the published page sets the spacing. (Versions 0.2.0 and 0.2.1 saved
+  them as `<br />`, which showed as text on the site. Those marks are now ignored, and removed when you next edit the page.)
+- The toolbar lights up to show what's in effect at the cursor. Press a lit button to turn that style off.
 - Pictures with relative paths (`assets/logo.png`) don't show inside the visual editor yet; they show in the preview.
 - Task-list boxes show as ☐ / ☑ but can't be ticked by clicking yet; change `[ ]` to `[x]` in Markdown mode.
 

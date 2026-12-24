@@ -11,6 +11,7 @@ import {
   commonmark, toggleStrongCommand, toggleEmphasisCommand, wrapInHeadingCommand,
   wrapInBulletListCommand, wrapInOrderedListCommand, wrapInBlockquoteCommand,
   toggleInlineCodeCommand, insertHrCommand, turnIntoTextCommand, createCodeBlockCommand,
+  remarkPreserveEmptyLinePlugin,
 } from "@milkdown/kit/preset/commonmark";
 import { gfm, toggleStrikethroughCommand, insertTableCommand } from "@milkdown/kit/preset/gfm";
 import { history, undoCommand, redoCommand } from "@milkdown/kit/plugin/history";
@@ -18,6 +19,23 @@ import { clipboard } from "@milkdown/kit/plugin/clipboard";
 import { $nodeSchema, $remark, $prose, $inputRule, callCommand } from "@milkdown/kit/utils";
 import { Plugin, PluginKey, TextSelection } from "@milkdown/kit/prose/state";
 import { InputRule } from "@milkdown/kit/prose/inputrules";
+import { lift } from "@milkdown/kit/prose/commands";
+import { liftListItem } from "@milkdown/kit/prose/schema-list";
+
+// Milkdown saves blank lines as "<br />". SpiderWebs publishes raw HTML as visible text, so that
+// must never reach a page. Leave its plugin out, and clean up pages saved with it by 0.2.0 or 0.2.1.
+const commonmarkPlain = commonmark.filter((p) => ![remarkPreserveEmptyLinePlugin].flat().includes(p));
+const remarkDropBlankBr = $remark("remarkDropBlankBr", () => () => (tree) => {
+  const isBr = (n) => n.type === "html" && /^<br\s*\/?>$/i.test(n.value.trim());
+  const walk = (node) => {
+    if (!node.children) return;
+    if (node.type === "root") node.children = node.children.filter((c) => !isBr(c));
+    else if (node.type === "tableCell" && node.children.length === 1 && isBr(node.children[0])) node.children = [];
+    else if (node.type === "listItem" || node.type === "blockquote") node.children = node.children.map((c) => (isBr(c) ? { type: "paragraph", children: [] } : c));
+    node.children.forEach(walk);
+  };
+  walk(tree);
+});
 
 // ---------- [[wiki links]] ----------
 
@@ -137,9 +155,72 @@ function makeKeys(opts, findQuery, state) {
           opts.onChange(state.serialize(view.state.doc));
         }
         if (opts.onWikiQuery) opts.onWikiQuery(findQuery(view.state));
+        if (opts.onActive) opts.onActive(activeTools(view.state));
       },
     }),
   }));
+}
+
+// ---------- what's in effect at the cursor (for the toolbar) ----------
+
+const MARK_TOOLS = { strong: "bold", emphasis: "italic", strike_through: "strike" };
+const LIST_TOOLS = { bullet_list: "list", ordered_list: "numbered" };
+
+function activeTools(state) {
+  const on = new Set();
+  const { selection, storedMarks, doc } = state;
+  const { $from, from, to, empty } = selection;
+  let list = false, plain = true;
+  for (let d = $from.depth; d > 0; d--) {
+    const node = $from.node(d), name = node.type.name;
+    if (name === "heading") { on.add("h" + node.attrs.level); plain = false; }
+    else if (name === "blockquote") { on.add("quote"); plain = false; }
+    else if (name === "table") { on.add("table"); plain = false; }
+    else if (name === "code_block") plain = false;
+    else if (LIST_TOOLS[name] && !list) { on.add(LIST_TOOLS[name]); list = true; plain = false; } // innermost list only
+  }
+  if (selection.node?.type.name === "wiki_link") on.add("wiki");
+  if (selection.node?.type.name === "hr") { on.add("rule"); plain = false; }
+  if (plain) on.add("text");
+  if (empty) (storedMarks || $from.marks()).forEach((m) => MARK_TOOLS[m.type.name] && on.add(MARK_TOOLS[m.type.name]));
+  else {
+    // For a selection, a style counts only when all of the selected text has it.
+    const all = { ...MARK_TOOLS };
+    let any = false;
+    doc.nodesBetween(from, to, (n) => {
+      if (!n.isText) return;
+      any = true;
+      for (const m of Object.keys(all)) if (!n.marks.some((x) => x.type.name === m)) delete all[m];
+    });
+    if (any) Object.values(all).forEach((t) => on.add(t));
+  }
+  return on;
+}
+
+// Pressing a lit button turns that style off; the two list buttons switch between each other.
+// Returns true when handled here.
+function toggleBlock(view, name) {
+  const { state } = view;
+  const on = activeTools(state);
+  const types = state.schema.nodes;
+  if (name === "quote" && on.has("quote")) return lift(state, view.dispatch);
+  if (name === "list" || name === "numbered") {
+    if (on.has(name)) return liftListItem(types.list_item)(state, view.dispatch);
+    const { $from } = state.selection;
+    for (let d = $from.depth; d > 0; d--) {
+      const node = $from.node(d);
+      if (!LIST_TOOLS[node.type.name]) continue;
+      const ordered = name === "numbered";
+      const pos = $from.before(d);
+      let tr = state.tr.setNodeMarkup(pos, ordered ? types.ordered_list : types.bullet_list, ordered ? { order: 1 } : null);
+      node.forEach((item, offset, i) => {
+        tr = tr.setNodeMarkup(pos + 1 + offset, undefined, { ...item.attrs, listType: ordered ? "ordered" : "bullet", label: ordered ? `${i + 1}.` : "•" });
+      });
+      view.dispatch(tr);
+      return true;
+    }
+  }
+  return false;
 }
 
 // ---------- public API ----------
@@ -173,7 +254,8 @@ async function create(root, opts = {}) {
       // Write Markdown the way people usually type it: "-" bullets and "---" rules.
       ctx.update(remarkStringifyOptionsCtx, (o) => ({ ...o, bullet: "-", rule: "-" }));
     })
-    .use(commonmark)
+    .use(remarkDropBlankBr)
+    .use(commonmarkPlain)
     .use(gfm)
     .use(history)
     .use(clipboard)
@@ -195,7 +277,11 @@ async function create(root, opts = {}) {
         const doc = editor.ctx.get(parserCtx)(markdown || "");
         const v = view();
         const tr = v.state.tr.replaceWith(0, v.state.doc.content.size, doc.content).setMeta("addToHistory", false);
-        v.dispatch(tr.setSelection(TextSelection.atStart(tr.doc)));
+        // Always leave a line to write on at the end, and start the cursor below the page title.
+        if (tr.doc.lastChild?.type.name !== "paragraph") tr.insert(tr.doc.content.size, v.state.schema.nodes.paragraph.create());
+        const first = tr.doc.firstChild;
+        const below = first.type.name === "heading" && first.attrs.level === 1 ? first.nodeSize : 0;
+        v.dispatch(tr.setSelection(TextSelection.near(tr.doc.resolve(below))));
       } finally {
         state.suppress--;
       }
@@ -207,6 +293,8 @@ async function create(root, opts = {}) {
       return editor.ctx.get(serializerCtx)(doc);
     },
     command(name) {
+      if (toggleBlock(view(), name)) { view().focus(); return true; }
+      if (/^h\d$/.test(name) && activeTools(view().state).has(name)) name = "text";
       const c = COMMANDS[name];
       if (!c) return false;
       const ok = editor.action(callCommand(c[0].key, c[1]));
@@ -238,4 +326,4 @@ async function create(root, opts = {}) {
   return api;
 }
 
-window.SWEditor = { create, version: "1" };
+window.SWEditor = { create, version: "2" };
