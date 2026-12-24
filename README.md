@@ -4,7 +4,7 @@ A minimal desktop app for building a website from a folder of Markdown pages.
 Link pages with `[[double brackets]]`, see how they connect in a spiderweb view,
 preview the site on a real local web server, and share it with people on the same Wi-Fi.
 
-Status: **milestone 2** (visual editor), version 0.2.3. Windows and Linux. Built with Rust and Tauri 2.
+Status: **milestone 2** (visual editor), version 0.2.4. Windows and Linux. Built with Rust and Tauri 2.
 
 ## What works so far
 
@@ -20,7 +20,7 @@ Status: **milestone 2** (visual editor), version 0.2.3. Windows and Linux. Built
 - Files view: every page with level, status, menu, links in/out, clicks from Home and health
 - Local web server at `http://<site>.localhost:8080/` with clean URLs, a 404 page and auto-reload
 - Share on this network: view-only, by scanning a QR code or typing a 6-digit code.
-  Shift+click (or right-click) the site address at the top right to start or stop
+  Click the QR and Wi-Fi icon beside the site address at the top right to start or stop
 - Problems listed in plain language: orphan pages, links to unwritten pages, missing parents, too-deep pages, broken page settings, duplicate addresses
 - Edits made in other programs are picked up automatically
 

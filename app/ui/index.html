@@ -7,6 +7,11 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<!-- csTechnologies share icon: a QR code whose empty fourth corner holds the Wi-Fi symbol. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="icon-share" viewBox="0 0 24 24">
+  <g fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="6" height="6" rx="1.5"/><rect x="15" y="2" width="6" height="6" rx="1.5"/><rect x="2" y="15" width="6" height="6" rx="1.5"/><path stroke-width="1.8" stroke-linecap="round" d="M15.45 18.45a3.6 3.6 0 0 1 5.09 0M13.19 16.19a6.8 6.8 0 0 1 9.62 0"/></g>
+  <g fill="currentColor"><rect x="4" y="4" width="2" height="2" rx=".5"/><rect x="17" y="4" width="2" height="2" rx=".5"/><rect x="4" y="17" width="2" height="2" rx=".5"/><circle cx="18" cy="21" r="1.4"/></g>
+</symbol></svg>
 <div id="app">
 
   <header class="topbar">
@@ -21,7 +26,10 @@
       <button data-view="files" class="tab" title="See every page and its details in one table">Files</button>
     </nav>
     <div class="topbar-right" id="topbar-right" hidden>
-      <button class="pill" id="server-pill"><span class="dot"></span><svg id="share-icon" width="15" height="15" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true" hidden><path fill-rule="evenodd" d="M1 1h7v7H1zM2.5 2.5v4h4v-4zM10 1h7v7h-7zM11.500 2.5v4h4v-4zM1 10h7v7H1zM2.5 11.5v4h4v-4z"/><path d="M3.700 3.700h1.600v1.600H3.700zM12.700 3.700h1.600v1.600h-1.600zM3.700 12.700h1.600v1.600H3.700zM10 10h2v2h-2zM12 12h2v2h-2zM15 10h2v2h-2zM10 14h2v3h-2zM15 13h2v1.500h-2zM13.500 15.500h3.500V17h-3.500z"/></svg><span id="server-text">Server on</span></button>
+      <div class="sitelink" id="sitelink">
+        <button id="share-button" aria-haspopup="dialog"><svg width="24" height="24" aria-hidden="true"><use href="#icon-share"/></svg></button>
+        <button id="server-pill"><span class="dot"></span><span id="server-text">Server on</span></button>
+      </div>
     </div>
   </header>
 
@@ -120,12 +128,12 @@
   </div>
 
   <div id="share-panel" class="popover" hidden>
-    <h2>Share on this network</h2>
+    <h2><svg width="24" height="24" aria-hidden="true"><use href="#icon-share"/></svg>Share on this network</h2>
     <div id="share-on">
       <p id="share-scan">Point a phone's camera at this to view the site. The phone must be on the same Wi-Fi or hotspot as this computer.</p>
       <svg id="share-qr" class="share-qr" role="img" aria-label="QR code that opens the shared site"></svg>
       <p id="share-type">No camera? Type this address, then the code:</p>
-      <div class="share-box"><span class="muted small">Address</span><button class="linklike" id="share-address" title="Open the shared site in your browser, as visitors see it"></button><span class="muted small">Code</span><strong id="share-code" class="code"></strong></div>
+      <div class="share-box"><span class="muted small">Address</span><span class="share-line"><button class="linklike" id="share-address" title="Open the shared site in your browser, as visitors see it"></button><button class="btn mail" id="share-mail" title="Email this address to someone. The 6-digit code isn't included, so tell them that separately" aria-label="Email this address"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><rect x="2" y="4" width="16" height="12" rx="2"/><path d="M2.800 5.500 10 11l7.200-5.500"/></svg></button></span><span class="muted small">Code</span><strong id="share-code" class="code"></strong></div>
       <p class="muted small">Anyone on this network with the QR code or the 6-digit code can view the site, but not change it. Both stop working when you stop sharing or close SpiderWebs.</p>
       <p class="muted small">Visitors can't connect? This computer's firewall may be blocking them. It must allow incoming connections to SpiderWebs on TCP port <span class="share-port">8080</span>. Café and hotel Wi-Fi often blocks sharing too, so try a phone hotspot there.</p>
       <button class="btn" id="share-stop" title="Visitors lose access, and the QR code and 6-digit code stop working">Stop sharing</button>

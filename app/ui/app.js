@@ -87,9 +87,11 @@ function render() {
   if (!site) return;
   $("site-button").textContent = site.title + " ▾";
   const sharing = !!site.share;
-  $("server-pill").classList.toggle("sharing", sharing);
-  $("share-icon").toggleAttribute("hidden", !sharing);
-  $("server-pill").title = (sharing ? "Sharing on this network.\n" : "") + "Click: open this page in your browser\nShift+click or right-click: " + (sharing ? "show the QR code, or stop sharing" : "share on this network");
+  $("sitelink").classList.toggle("sharing", sharing);
+  const shareLabel = sharing ? "Sharing on this network. Click to show the QR code, or to stop sharing" : "Share with people on the same Wi-Fi, using a QR code";
+  $("share-button").title = shareLabel;
+  $("share-button").setAttribute("aria-label", shareLabel);
+  $("server-pill").title = "Open this page in your browser\n(Shift+click or right-click for sharing)";
   $("server-text").textContent = site.preview_url.replace(/^http:\/\//, "").replace(/\/$/, "") + (sharing ? " · Sharing" : " ↗");
   renderTree();
   renderSide();
@@ -635,9 +637,10 @@ $("visual").addEventListener("focusout", () => setTimeout(() => { if (!visual?.h
 // ---------- preview, browser, sharing ----------
 $("reload-preview").onclick = () => { const f = $("preview"); f.src = f.src; };
 // The site link: click opens the page being edited in the browser, on this computer's own address.
-// Shift+click (or right-click) opens the sharing panel.
+// The icon beside it opens the sharing panel, and so does Shift+click or right-click on either.
 const toggleSharePanel = () => { drawShare(); $("share-panel").hidden = !$("share-panel").hidden; };
-$("server-pill").oncontextmenu = (e) => { e.preventDefault(); toggleSharePanel(); };
+$("share-button").onclick = toggleSharePanel;
+$("sitelink").oncontextmenu = (e) => { e.preventDefault(); toggleSharePanel(); };
 $("server-pill").onclick = (e) => {
   if (e.shiftKey) return toggleSharePanel();
   const p = pageByPath(current);
@@ -652,6 +655,7 @@ function drawShare() {
   const { address, code, qr } = site.share;
   $("share-address").textContent = address;
   $("share-address").disabled = !qr;
+  $("share-mail").hidden = !qr;
   $("share-code").textContent = code;
   $("share-scan").hidden = !qr;
   $("share-qr").toggleAttribute("hidden", !qr);
@@ -664,6 +668,11 @@ function drawShare() {
 // Opens the shared address, code included, so you see the site as a visitor does.
 $("share-address").onclick = () => {
   if (site?.share?.link) invoke("plugin:opener|open_url", { url: site.share.link }).catch((e) => toast(String(e)));
+};
+// Starts an email holding the address alone. The code stays out, so a stray email lets nobody in.
+$("share-mail").onclick = () => {
+  const url = `mailto:?subject=${encodeURIComponent(site.title)}&body=${encodeURIComponent(site.share.address)}`;
+  invoke("plugin:opener|open_url", { url }).catch((e) => toast("Couldn't open your email program: " + e, 6000));
 };
 $("share-close").onclick = () => ($("share-panel").hidden = true);
 $("share-start").onclick = async () => {
