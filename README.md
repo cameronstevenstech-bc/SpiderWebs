@@ -6,7 +6,7 @@ A minimal desktop app for building a website from a folder of Markdown pages.
 Link pages with `[[double brackets]]`, see how they connect in a spiderweb view,
 preview the site on a real local web server, and share it with people on the same Wi-Fi.
 
-Status: **milestone 2** (visual editor), version 0.2.5. Windows and Linux. Built with Rust and Tauri 2.
+Status: **milestone 2** (visual editor), version 0.3.0. Windows and Linux. Built with Rust and Tauri 2.
 
 ## What works so far
 
@@ -52,7 +52,7 @@ my-site/
 │   └── fstab-manager.md
 ├── assets/            images and files, copied as-is
 ├── theme/site.css     optional; the built-in theme is used if absent
-└── .spiderwebs/       built HTML; safe to delete, rebuilt automatically
+└── .spiderwebs/       built HTML, and which notes the Inbox has used; never published
 ```
 
 Page settings go at the top of a page (all optional):
@@ -65,8 +65,27 @@ status: draft           # draft pages are never published or shared
 menu: true
 menu_order: 2
 description: A small Linux tool for managing /etc/fstab.
+date: 2026-12-24        # the day of a post
+layout: blog            # list this page's dated child pages, newest first
 ---
 ```
+
+You can also switch a page between draft and ready from the bar below the editor.
+
+## Inbox: notes from the Fernie Daily Telegram
+
+The **Inbox** shows the notes made with the Fernie Daily Telegram, by day, and lets you sort them:
+
+1. Tick the parts of a note you want: a heading, a paragraph, or a single list item.
+2. Choose **New post**, **New page** or **Add to a page**. New posts and pages start as drafts.
+3. **Set aside** the notes that aren't for your site. A note comes back by itself if you change it.
+
+- It looks in `Documents/Fernie Daily Telegram`. **Change folder** picks another, which needs the same shape: a folder for each
+  day (`2026-12-24`) with notes inside.
+- **Your notes are only read, never changed or moved.** Nothing is copied into the site until you choose it.
+- Markdown and text notes work. Word notes are listed, but their text can't be read yet.
+- Notes with nothing but the date and time in them are left out.
+- The first post makes a **Posts** page, which joins your menu once a post is ready.
 
 ## Setting up on Kubuntu / Ubuntu / Pop!_OS
 

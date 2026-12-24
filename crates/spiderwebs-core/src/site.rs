@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use walkdir::WalkDir;
 
-use crate::frontmatter::{self, FrontMatter, Status};
+use crate::frontmatter::{self, FrontMatter, Layout, Status};
 use crate::links::{self, WikiLink};
 
 /// Folders inside a site that never hold pages.
@@ -177,6 +177,27 @@ impl Site {
             .count()
     }
 
+    /// The dated, publishable pages a blog page lists, newest first.
+    pub fn posts(&self, id: usize) -> Vec<usize> {
+        if self.pages[id].settings.layout != Layout::Blog {
+            return Vec::new();
+        }
+        let mut v: Vec<&Page> = self
+            .pages
+            .iter()
+            .filter(|p| self.parents[p.id] == Some(id) && p.settings.date.is_some() && p.publishable())
+            .collect();
+        v.sort_by(|a, b| b.settings.date.cmp(&a.settings.date).then_with(|| b.path.cmp(&a.path)));
+        v.into_iter().map(|p| p.id).collect()
+    }
+
+    /// A post, or a blog page in the menu: visitors reach these without a `[[link]]`.
+    fn found_without_links(&self, id: usize) -> bool {
+        let p = &self.pages[id];
+        let in_blog = self.parents[id].is_some_and(|b| self.pages[b].settings.layout == Layout::Blog);
+        (p.settings.date.is_some() && in_blog) || (p.settings.layout == Layout::Blog && p.settings.menu)
+    }
+
     /// Level in the hierarchy: Home 0, primary 1, secondary 2, tertiary 3.
     /// `None` when the chain of parents does not reach Home.
     pub fn level(&self, id: usize) -> Option<usize> {
@@ -198,6 +219,12 @@ impl Site {
         let mut queue = VecDeque::from([home]);
         while let Some(cur) = queue.pop_front() {
             let d = dist[cur].unwrap_or(0);
+            for to in self.posts(cur) {
+                if dist[to].is_none() {
+                    dist[to] = Some(d + 1);
+                    queue.push_back(to);
+                }
+            }
             for l in self.links.iter().filter(|l| l.from == cur) {
                 if let Target::Page(to) = l.to
                     && dist[to].is_none() {
@@ -225,7 +252,7 @@ impl Site {
             }
         }
         for p in &self.pages {
-            if Some(p.id) != self.home && self.links_in(p.id) == 0 {
+            if Some(p.id) != self.home && self.links_in(p.id) == 0 && !self.found_without_links(p.id) {
                 out.push(Issue::Orphan { page: p.id });
             }
         }

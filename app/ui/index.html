@@ -24,6 +24,7 @@
       <button data-view="editor" class="tab active" title="Write and edit your pages">Editor</button>
       <button data-view="web" class="tab" title="See how your pages link together">Web</button>
       <button data-view="files" class="tab" title="See every page and its details in one table">Files</button>
+      <button data-view="inbox" class="tab" title="Turn notes from the Fernie Daily Telegram into pages and posts">Inbox<span id="inbox-count" class="count" hidden></span></button>
     </nav>
     <div class="topbar-right" id="topbar-right" hidden>
       <div class="sitelink" id="sitelink">
@@ -100,6 +101,25 @@
         <div class="web-wrap"><svg id="web" role="img" aria-label="Spiderweb of pages and links"></svg></div>
       </section>
 
+      <!-- Inbox view: triage for the Fernie Daily Telegram's notes -->
+      <section id="view-inbox" class="view" hidden>
+        <div class="toolbar">
+          <span class="modes" role="group" aria-label="Which notes to show" id="inbox-filter" style="margin-left:0">
+            <button data-state="new" title="Notes with something you haven't used yet">To sort</button>
+            <button data-state="done" title="Notes you've used every part of">Used</button>
+            <button data-state="aside" title="Notes you've put away. A note comes back by itself if you change it">Set aside</button>
+          </span>
+          <span class="spacer"></span>
+          <span class="muted small inbox-folder" id="inbox-folder"></span>
+          <button class="btn small" id="inbox-refresh" title="Look for new and changed notes">Refresh</button>
+          <button class="btn small" id="inbox-choose" title="Use a different notes folder">Change folder…</button>
+        </div>
+        <div class="inbox">
+          <div class="inbox-list" id="inbox-list"></div>
+          <div class="inbox-note" id="inbox-note"></div>
+        </div>
+      </section>
+
       <!-- Files view -->
       <section id="view-files" class="view" hidden>
         <div class="table-wrap">
@@ -114,6 +134,11 @@
     <aside class="side" aria-label="Preview and connections" id="side">
       <div class="side-head"><span class="label">Preview</span><button class="btn small" id="reload-preview" title="Load the preview again. It normally updates by itself">Reload</button></div>
       <iframe id="preview" title="Page preview"></iframe>
+      <div id="draft-note" class="draft-note" hidden>
+        <p><b>This page is a draft.</b></p>
+        <p class="muted small">It isn't on your site, and people you share with can't see it.</p>
+        <button class="btn primary" id="draft-ready" title="Put this page on your site">Mark as ready</button>
+      </div>
       <div class="side-section">
         <span class="label">Linked from</span>
         <ul id="links-in" class="linklist"></ul>

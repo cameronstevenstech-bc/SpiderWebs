@@ -3603,7 +3603,7 @@ dependencies = [
 
 [[package]]
 name = "spiderwebs-app"
-version = "0.2.5"
+version = "0.3.0"
 dependencies = [
  "notify",
  "qrcodegen",
@@ -3633,6 +3633,7 @@ dependencies = [
  "pulldown-cmark",
  "regex",
  "serde",
+ "serde_json",
  "serde_yaml",
  "tempfile",
  "walkdir",

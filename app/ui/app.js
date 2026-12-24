@@ -50,6 +50,7 @@ async function openSite(path) {
     const home = site.home != null ? pageById(site.home) : site.pages[0];
     if (home) await selectPage(home.path);
     render();
+    loadInbox(false);
   } catch (e) {
     $("start-error").textContent = String(e);
   }
@@ -147,6 +148,9 @@ function renderTree() {
 
 function renderSide() {
   const p = pageByPath(current);
+  const draft = p?.status === "draft";
+  $("draft-note").hidden = !draft;
+  $("preview").hidden = draft;
   const inList = $("links-in"), outList = $("links-out");
   if (!p) { inList.innerHTML = outList.innerHTML = ""; return; }
   const from = [...new Set(site.links.filter((l) => l.to === p.id && l.from !== p.id).map((l) => l.from))];
@@ -173,13 +177,29 @@ function renderStatus() {
   const text = $("editor").value;
   const words = (text.replace(/^---[\s\S]*?\n---\n/, "").match(/\S+/g) || []).length;
   const state = dirty ? '<span class="saving">Saving…</span>' : '<span class="saved">Saved</span>';
-  $("statusbar").innerHTML = `<span>${levelName(p.level)}${p.parent != null ? " · parent: " + esc(pageById(p.parent).title) : ""}</span><span>${p.status === "draft" ? "Draft (not published)" : "Ready"}</span><span>${words} words</span><span>${p.links_out} links out · ${p.links_in} in</span><span class="file">${esc(p.path)}</span>${state}`;
+  $("statusbar").innerHTML = `<span>${levelName(p.level)}${p.parent != null ? " · parent: " + esc(pageById(p.parent).title) : ""}</span>${p.status === "error" ? "<span>Settings problem</span>" : `<button id="status-toggle" title="${p.status === "draft" ? "This page isn’t on your site. Click to put it there" : "This page is on your site. Click to take it off and keep it as a draft"}">${p.status === "draft" ? "Draft · mark as ready" : "Ready · make it a draft"}</button>`}<span>${words} words</span><span>${p.links_out} links out · ${p.links_in} in</span><span class="file">${esc(p.path)}</span>${state}`;
+  if ($("status-toggle")) $("status-toggle").onclick = () => setStatus(p.status === "draft");
   const chain = [];
   let c = p;
   while (c && c.parent != null && chain.length < 8) { c = pageById(c.parent); chain.unshift(esc(c.title)); }
   $("crumbs").innerHTML = (chain.length ? `<span>${chain.join(" › ")} ›&nbsp;</span>` : "") + `<b>${esc(p.title)}</b>`;
   $("crumbs").title = $("crumbs").textContent;
 }
+
+async function setStatus(ready) {
+  try {
+    if (dirty) await saveNow();
+    const path = current;
+    $("editor").value = await invoke("set_status", { path, ready });
+    [frontMatter] = splitFront($("editor").value);
+    site = await invoke("site_view");
+    const p = pageByPath(path);
+    if (p) $("preview").src = previewBase() + p.url;
+    render();
+    toast(ready ? "Ready: this page is now on your site" : "Draft: this page is off your site");
+  } catch (e) { toast(String(e), 6000); }
+}
+$("draft-ready").onclick = () => setStatus(true);
 
 function renderFiles() {
   $("files-body").innerHTML = hierarchyOrder()
@@ -292,7 +312,9 @@ window.addEventListener("resize", () => view === "web" && renderWeb());
 function setView(v) {
   view = v;
   document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.view === v));
-  ["editor", "web", "files"].forEach((x) => ($(`view-${x}`).hidden = x !== v));
+  ["editor", "web", "files", "inbox"].forEach((x) => ($(`view-${x}`).hidden = x !== v));
+  $("side").hidden = v === "inbox"; // the notes need the room
+  if (v === "inbox") { if (dirty) saveNow(); loadInbox(); }
   render();
 }
 document.querySelectorAll(".tab").forEach((t) => (t.onclick = () => setView(t.dataset.view)));
@@ -394,6 +416,7 @@ async function selectPage(path, write = false) {
 async function openPage(path, write = false) {
   if (dirty) await saveNow();
   await selectPage(path, write);
+  if (view === "inbox") setView("editor");
   render();
 }
 
@@ -681,6 +704,153 @@ $("share-start").onclick = async () => {
 $("share-stop").onclick = async () => {
   try { site = await invoke("set_sharing", { on: false }); drawShare(); render(); } catch (e) { toast(String(e)); }
 };
+
+// ---------- inbox ----------
+// Notes from the Fernie Daily Telegram. They're only ever read: choosing parts copies them into the site.
+let inbox = { notes: [], folder: "", found: true };
+let inboxFilter = "new";
+let note = null;      // the open note
+let noteParts = [];
+let ticked = new Set();
+let titleTyped = false; // once someone types a title, stop suggesting one
+const noteId = () => note?.id;
+
+async function loadInbox(keep = true) {
+  try { inbox = await invoke("inbox_list"); } catch (e) { inbox = { notes: [], folder: "", found: false }; toast(String(e), 6000); }
+  const n = inbox.notes.filter((x) => x.state === "new").length;
+  $("inbox-count").textContent = n;
+  $("inbox-count").hidden = !n;
+  if (view !== "inbox") return;
+  const shown = inbox.notes.filter((x) => x.state === inboxFilter);
+  const next = (keep && shown.find((x) => x.id === noteId())) || shown[0] || null;
+  await openNote(next);
+}
+
+function drawInboxList() {
+  const shown = inbox.notes.filter((x) => x.state === inboxFilter);
+  document.querySelectorAll("#inbox-filter button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.state === inboxFilter)));
+  $("inbox-folder").innerHTML = inbox.found ? `<bdi dir="ltr">${esc(inbox.folder)}</bdi>` : "";
+  $("inbox-folder").title = inbox.folder;
+  let day = "";
+  $("inbox-list").innerHTML = shown.map((x) => {
+    const head = x.day !== day ? `<h3>${esc(x.day_name)}</h3>` : "";
+    day = x.day;
+    return `${head}<button data-id="${esc(x.id)}" class="${x.id === noteId() ? "current" : ""}" title="${esc(x.id)}"><span class="when">${esc(x.label)}</span><span class="what">${esc(x.title)}</span></button>`;
+  }).join("");
+  $("inbox-list").querySelectorAll("button").forEach((b) => (b.onclick = () => openNote(inbox.notes.find((x) => x.id === b.dataset.id))));
+}
+
+async function openNote(n) {
+  const same = n && n.id === noteId();
+  const title = same && titleTyped ? $("note-title")?.value : null;
+  if (title == null) titleTyped = false;
+  try { noteParts = n && !n.word ? await invoke("inbox_note", { id: n.id }) : []; } catch (e) { noteParts = []; toast(String(e), 6000); }
+  note = n;
+  const free = noteParts.filter((p) => !p.boilerplate && !p.used_in).map((p) => p.id);
+  // A daily note often mixes public and private things, so nothing is ticked unless there's only one part.
+  ticked = new Set(same ? free.filter((id) => ticked.has(id)) : free.length === 1 ? free : []);
+  drawInboxList();
+  drawNote(title);
+}
+
+const EMPTY_INBOX = {
+  new: ["Nothing to sort", "Write a note in the Fernie Daily Telegram and it appears here."],
+  done: ["No used notes yet", "A note moves here once you've used every part of it."],
+  aside: ["Nothing set aside", "Put notes here when they aren't for your site."],
+};
+function drawNote(title) {
+  const box = $("inbox-note");
+  if (!inbox.found) {
+    box.innerHTML = `<div class="inbox-empty"><h2>No notes folder yet</h2><p>SpiderWebs looks for notes from the Fernie Daily Telegram in:</p><p class="mono small">${esc(inbox.folder)}</p><button class="btn primary" id="inbox-choose-2">Choose the notes folder…</button></div>`;
+    $("inbox-choose-2").onclick = chooseNotes;
+    return;
+  }
+  if (!note) {
+    const [h, t] = EMPTY_INBOX[inboxFilter];
+    box.innerHTML = `<div class="inbox-empty"><h2>${h}</h2><p>${t}</p></div>`;
+    return;
+  }
+  const aside = note.state === "aside";
+  const parts = noteParts.filter((p) => !p.boilerplate).map((p) => {
+    const page = p.used_in && pageByPath(p.used_in);
+    const used = p.used_in ? `<span class="used" title="Already copied to ${esc(p.used_in)}. You can tick it to use it again">Used in ${esc(page ? page.title : p.used_in)}</span>` : "";
+    return `<label class="part${p.used_in ? " was-used" : ""}"><input type="checkbox" data-part="${esc(p.id)}"${ticked.has(p.id) ? " checked" : ""}><div class="part-text">${p.html}${used}</div></label>`;
+  }).join("");
+  box.innerHTML = `
+    <div class="note-head"><div><b>${esc(note.day_name)}</b> <span class="muted">${esc(note.label)}</span></div>
+      <button class="btn small" id="note-open" title="Open the original note in your own editor">Open original</button>
+      <button class="btn small" id="note-aside" title="${aside ? "Put this note back in To sort" : "Put this note away. It comes back by itself if you change it"}">${aside ? "Bring back" : "Set aside"}</button></div>
+    ${note.word ? '<div class="inbox-empty"><p>SpiderWebs can’t read Word notes yet.</p><p class="muted small">Open the original to copy from it, or set the Telegram’s “New note type” to Markdown for new notes.</p></div>' : `
+    <p class="muted small note-hint">Tick the parts you want on your site. <button class="linklike" id="tick-all"></button></p>
+    <div class="parts visual">${parts}</div>
+    <div class="note-actions">
+      <label class="title-field"><span class="muted small">Title</span><input id="note-title" autocomplete="off" title="The title of the new post or page"></label>
+      <button class="btn primary" id="make-post" title="Start a draft post dated ${esc(note.day)}. Posts are listed by date, newest first">New post</button>
+      <button class="btn" id="make-page" title="Start a draft page">New page</button>
+      <select class="btn" id="add-to" title="Copy the ticked parts to the end of a page you already have"><option value="">Add to a page…</option>${hierarchyOrder().map((p) => `<option value="${esc(p.path)}">${esc(p.title)}</option>`).join("")}</select>
+    </div>
+    <p class="muted small note-hint">New posts and pages start as drafts, off your site until you mark them ready. Adding to a page that’s already ready changes your site right away. Your notes themselves are never changed.</p>`}`;
+  $("note-open").onclick = () => invoke("inbox_open", { id: note.id }).catch((e) => toast(String(e), 6000));
+  $("note-aside").onclick = async () => {
+    try { await invoke("inbox_aside", { id: note.id, aside: !aside }); await loadInbox(false); } catch (e) { toast(String(e), 6000); }
+  };
+  if (note.word) return;
+  if (title != null) $("note-title").value = title;
+  $("note-title").oninput = (e) => (titleTyped = !!e.target.value);
+  box.querySelectorAll("[data-part]").forEach((c) => (c.onchange = () => { c.checked ? ticked.add(c.dataset.part) : ticked.delete(c.dataset.part); drawTicks(); }));
+  // Links inside a note are for reading here, not for leaving the app.
+  box.querySelectorAll(".part-text a").forEach((a) => (a.onclick = (e) => e.preventDefault()));
+  $("tick-all").onclick = () => {
+    const all = noteParts.filter((p) => !p.boilerplate).map((p) => p.id);
+    ticked = new Set(ticked.size ? [] : all);
+    box.querySelectorAll("[data-part]").forEach((c) => (c.checked = ticked.has(c.dataset.part)));
+    drawTicks();
+  };
+  $("make-post").onclick = () => useNote("post", $("note-title").value);
+  $("make-page").onclick = () => useNote("page", $("note-title").value);
+  $("add-to").onchange = (e) => { if (e.target.value) useNote("append", e.target.value); };
+  drawTicks();
+}
+
+function drawTicks() {
+  if (!titleTyped) $("note-title").value = noteParts.find((p) => ticked.has(p.id))?.summary ?? "";
+  $("tick-all").textContent = ticked.size ? "Untick all" : "Tick all";
+  ["make-post", "make-page", "add-to"].forEach((id) => ($(id).disabled = !ticked.size));
+}
+
+async function useNote(to, target) {
+  if (to !== "append" && !target.trim()) { $("note-title").focus(); return toast("Give it a title first."); }
+  try {
+    const path = await invoke("inbox_use", { id: note.id, parts: [...ticked], to, target });
+    site = await invoke("site_view");
+    const p = pageByPath(path);
+    // Adding to a page leaves you here to carry on sorting; something new opens, ready to edit.
+    if (to === "append") {
+      if (path === current) await selectPage(path);
+      ticked = new Set();
+      await loadInbox();
+      render();
+    } else {
+      await openPage(path);
+      loadInbox();
+    }
+    toast(to === "append" ? `Added to "${p ? p.title : path}"` : `Draft ${to} created: "${p ? p.title : path}"`);
+  } catch (e) {
+    if (to === "append") $("add-to").value = "";
+    toast(String(e), 6000);
+  }
+}
+
+async function chooseNotes() {
+  const path = await invoke("plugin:dialog|open", { options: { directory: true, title: "Choose the folder that holds your dated notes" } });
+  if (!path) return;
+  try { await invoke("inbox_set_folder", { path }); await loadInbox(false); } catch (e) { toast(String(e), 6000); }
+}
+$("inbox-choose").onclick = chooseNotes;
+$("inbox-refresh").onclick = () => loadInbox();
+document.querySelectorAll("#inbox-filter button").forEach((b) => (b.onclick = () => { inboxFilter = b.dataset.state; loadInbox(false); }));
+// Coming back from writing a note: show it.
+window.addEventListener("focus", () => { if (site) loadInbox(); });
 
 // ---------- changes from disk ----------
 T.event.listen("site-changed", async () => {

@@ -11,9 +11,11 @@ use std::time::Duration;
 
 use notify::{RecursiveMode, Watcher};
 use serde::Serialize;
-use spiderwebs_core::{Issue, Site, Target, build, example};
+use spiderwebs_core::frontmatter::{self, Status};
+use spiderwebs_core::{Issue, Site, Target, build, example, inbox};
 use spiderwebs_server::{PreviewServer, Reach};
 use tauri::{AppHandle, Emitter, Manager, State};
+use tauri_plugin_opener::OpenerExt;
 
 const PREVIEW_PORT: u16 = 8080;
 
@@ -312,6 +314,91 @@ fn create_page(state: State<AppState>, title: String, folder: Option<String>) ->
     Ok(rel)
 }
 
+/// Mark a page ready (it goes on the site) or draft (it doesn't). Returns the page's new text.
+#[tauri::command]
+fn set_status(state: State<AppState>, path: String, ready: bool) -> Res<String> {
+    let root = root_of(&state)?;
+    let text = fs::read_to_string(page_file(&root, &path)?).map_err(err)?;
+    let text = frontmatter::with_status(&text, if ready { Status::Ready } else { Status::Draft })?;
+    save_page(state, path, text.clone())?;
+    // Build now, so the preview is right straight away.
+    rebuild(&root)?;
+    Ok(text)
+}
+
+// ---------- inbox ----------
+
+/// The folder the Fernie Daily Telegram keeps its notes in.
+const NOTES_FOLDER: &str = "Fernie Daily Telegram";
+
+#[derive(Serialize)]
+struct InboxView {
+    folder: String,
+    found: bool,
+    notes: Vec<inbox::NoteView>,
+}
+
+fn notes_setting(app: &AppHandle) -> Res<PathBuf> {
+    Ok(app.path().app_config_dir().map_err(err)?.join("notes-folder.txt"))
+}
+
+/// The folder the user chose, or the Telegram's own.
+fn notes_folder(app: &AppHandle) -> Res<PathBuf> {
+    if let Ok(chosen) = fs::read_to_string(notes_setting(app)?)
+        && !chosen.trim().is_empty() {
+            return Ok(PathBuf::from(chosen.trim()));
+        }
+    Ok(app.path().document_dir().or_else(|_| app.path().home_dir()).map_err(err)?.join(NOTES_FOLDER))
+}
+
+#[tauri::command]
+fn inbox_list(app: AppHandle, state: State<AppState>) -> Res<InboxView> {
+    let folder = notes_folder(&app)?;
+    let found = folder.is_dir();
+    let notes = if found { inbox::list(&folder, &root_of(&state)?).map_err(err)? } else { Vec::new() };
+    Ok(InboxView { folder: folder.display().to_string(), found, notes })
+}
+
+#[tauri::command]
+fn inbox_set_folder(app: AppHandle, path: String) -> Res<()> {
+    let file = notes_setting(&app)?;
+    if let Some(dir) = file.parent() {
+        fs::create_dir_all(dir).map_err(err)?;
+    }
+    fs::write(file, path).map_err(err)
+}
+
+#[tauri::command]
+fn inbox_note(app: AppHandle, state: State<AppState>, id: String) -> Res<Vec<inbox::Part>> {
+    inbox::read(&notes_folder(&app)?, &root_of(&state)?, &id).map_err(err)
+}
+
+#[tauri::command]
+fn inbox_aside(app: AppHandle, state: State<AppState>, id: String, aside: bool) -> Res<()> {
+    inbox::set_aside(&notes_folder(&app)?, &root_of(&state)?, &id, aside).map_err(err)
+}
+
+/// Open the note itself, in whatever program the user has for it.
+#[tauri::command]
+fn inbox_open(app: AppHandle, id: String) -> Res<()> {
+    let file = inbox::locate_file(&notes_folder(&app)?, &id).map_err(err)?;
+    app.opener().open_path(file.to_string_lossy(), None::<&str>).map_err(err)
+}
+
+/// Copy parts of a note into a new draft page or post, or onto the end of a page. Returns the page's path.
+#[tauri::command]
+fn inbox_use(app: AppHandle, state: State<AppState>, id: String, parts: Vec<String>, to: String, target: String) -> Res<String> {
+    let root = root_of(&state)?;
+    let to = match to.as_str() {
+        "page" => inbox::Destination::Page(target),
+        "post" => inbox::Destination::Post(target),
+        _ => inbox::Destination::Append(target),
+    };
+    let path = inbox::use_parts(&notes_folder(&app)?, &Site::load(&root).map_err(err)?, &id, &parts, to).map_err(err)?;
+    let _ = rebuild(&root);
+    Ok(path)
+}
+
 /// Turn same-network sharing on or off.
 #[tauri::command]
 fn set_sharing(state: State<AppState>, on: bool) -> Res<SiteView> {
@@ -380,7 +467,8 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .manage(AppState::default())
         .invoke_handler(tauri::generate_handler![
-            open_site, new_site, site_view, read_page, save_page, create_page, set_sharing, startup_site
+            open_site, new_site, site_view, read_page, save_page, create_page, set_status, set_sharing, startup_site,
+            inbox_list, inbox_set_folder, inbox_note, inbox_aside, inbox_open, inbox_use
         ])
         .run(tauri::generate_context!())
         .expect("error while running SpiderWebs");

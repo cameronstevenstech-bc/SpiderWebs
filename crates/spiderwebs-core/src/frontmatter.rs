@@ -24,6 +24,16 @@ pub enum Status {
     Ready,
 }
 
+/// How a page is put together.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Layout {
+    #[default]
+    Page,
+    /// The page's own text, then its dated child pages, newest first.
+    Blog,
+}
+
 /// The settings a page can carry. Every field is optional in the file.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -39,6 +49,25 @@ pub struct FrontMatter {
     pub menu_order: Option<i32>,
     /// The summary search engines show.
     pub description: Option<String>,
+    /// The day of a post, as `2026-12-24`.
+    pub date: Option<String>,
+    pub layout: Layout,
+}
+
+/// The same file text with a different status. Everything else is kept as it was.
+pub fn with_status(text: &str, status: Status) -> Result<String, String> {
+    let (_, body) = split(text)?;
+    let word = if status == Status::Draft { "draft" } else { "ready" };
+    let head = &text[..text.len() - body.len()];
+    if !head.trim_start_matches('\u{feff}').starts_with("---") {
+        return Ok(format!("---\nstatus: {word}\n---\n{body}"));
+    }
+    let mut lines: Vec<String> = head.lines().map(str::to_string).collect();
+    match lines.iter_mut().find(|l| l.starts_with("status:")) {
+        Some(line) => *line = format!("status: {word}"),
+        None => lines.insert(lines.iter().rposition(|l| l.trim_end() == "---").unwrap_or(1), format!("status: {word}")),
+    }
+    Ok(format!("{}\n{body}", lines.join("\n")))
 }
 
 /// Split a Markdown file into its settings and its body.
@@ -93,6 +122,15 @@ mod tests {
         assert_eq!(fm.status, Status::Draft);
         assert!(fm.menu);
         assert_eq!(body, "Body\n");
+    }
+
+    #[test]
+    fn changes_only_the_status() {
+        let draft = |t| with_status(t, Status::Draft).unwrap();
+        assert_eq!(draft("# Hi\n"), "---\nstatus: draft\n---\n# Hi\n");
+        assert_eq!(draft("---\ntitle: A\n---\nB\n"), "---\ntitle: A\nstatus: draft\n---\nB\n");
+        assert_eq!(with_status("---\nstatus: draft\nmenu: true\n---\nB\n", Status::Ready).unwrap(), "---\nstatus: ready\nmenu: true\n---\nB\n");
+        assert_eq!(draft("---\n---\nB\n"), "---\nstatus: draft\n---\nB\n");
     }
 
     #[test]

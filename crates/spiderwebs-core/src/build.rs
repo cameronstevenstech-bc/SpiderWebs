@@ -4,6 +4,8 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use crate::frontmatter::Layout;
+use crate::inbox::day_text;
 use crate::render;
 use crate::site::Site;
 
@@ -78,14 +80,39 @@ pub fn page_html(site: &Site, id: usize) -> String {
         .map(|d| format!("\n<meta name=\"description\" content=\"{}\">", esc(d)))
         .unwrap_or_default();
     format!(
-        "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>{title}</title>{description}\n<link rel=\"stylesheet\" href=\"{prefix}theme/site.css\">\n</head>\n<body>\n<header class=\"site-header\">\n<a class=\"site-name\" href=\"{home}\">{name}</a>\n{nav}\n</header>\n<main class=\"page\">\n{crumbs}<article>\n{body}</article>\n</main>\n<footer class=\"site-footer\">Made with SpiderWebs</footer>\n</body>\n</html>\n",
+        "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>{title}</title>{description}\n<link rel=\"stylesheet\" href=\"{prefix}theme/site.css\">\n</head>\n<body>\n<header class=\"site-header\">\n<a class=\"site-name\" href=\"{home}\">{name}</a>\n{nav}\n</header>\n<main class=\"page\">\n{crumbs}<article>\n{date}{body}{posts}</article>\n</main>\n<footer class=\"site-footer\">Made with SpiderWebs</footer>\n</body>\n</html>\n",
         title = esc(&title),
         home = if prefix.is_empty() { "./".into() } else { prefix.clone() },
         name = esc(&site_name),
         nav = nav_html(site, id, &prefix),
         crumbs = breadcrumbs_html(site, id, &prefix),
+        date = page.settings.date.as_deref().map(|d| format!("<p class=\"post-date\">{}</p>\n", time_html(d))).unwrap_or_default(),
         body = render::page_body(site, id),
+        posts = posts_html(site, id, &prefix),
     )
+}
+
+fn time_html(date: &str) -> String {
+    match day_text(date) {
+        Some(text) => format!("<time datetime=\"{}\">{text}</time>", esc(date)),
+        None => esc(date),
+    }
+}
+
+/// A blog page's posts, newest first.
+fn posts_html(site: &Site, id: usize, prefix: &str) -> String {
+    let posts = site.posts(id);
+    if posts.is_empty() {
+        return String::new();
+    }
+    let mut s = String::from("<ul class=\"posts\">\n");
+    for p in posts.into_iter().map(|p| &site.pages[p]) {
+        let about = p.settings.description.as_deref().map(|d| format!("\n<p>{}</p>", esc(d))).unwrap_or_default();
+        let date = time_html(p.settings.date.as_deref().unwrap_or_default());
+        s.push_str(&format!("<li>{date}\n<a href=\"{prefix}{}\">{}</a>{about}</li>\n", p.url, esc(&p.title)));
+    }
+    s.push_str("</ul>\n");
+    s
 }
 
 fn site_name(site: &Site) -> String {
@@ -102,7 +129,7 @@ fn nav_html(site: &Site, current: usize, prefix: &str) -> String {
         let mut v: Vec<usize> = site
             .pages
             .iter()
-            .filter(|p| p.settings.menu && p.publishable() && site.parents[p.id] == parent && Some(p.id) != site.home)
+            .filter(|p| p.settings.menu && p.publishable() && (p.settings.layout != Layout::Blog || !site.posts(p.id).is_empty()) && site.parents[p.id] == parent && Some(p.id) != site.home)
             .map(|p| p.id)
             .collect();
         v.sort_by_key(|&i| (site.pages[i].settings.menu_order.unwrap_or(i32::MAX), site.pages[i].title.to_lowercase()));
