@@ -17,9 +17,10 @@ let visual = null;        // the visual editor, when its bundle loaded
 let frontMatter = "";     // page settings block, kept aside while editing visually
 let dismissedAt = -1;     // where Esc closed the [[ suggestions in visual mode
 
-const COLOURS = { ok: "#0072B2", warn: "#E69F00", bad: "#D55E00", grey: "#6B7480" };
-const SECTION_COLOURS = ["#0072B2", "#009E73", "#CC79A7", "#E69F00", "#56B4E9", "#D55E00", "#5A6470"];
-const LEVEL_COLOURS = ["#1B1F24", "#0072B2", "#009E73", "#CC79A7", "#D55E00"];
+// Named in style.css, so they follow the light and dark themes.
+const COLOURS = { ok: "var(--ok)", warn: "var(--warn)", bad: "var(--bad)", grey: "var(--muted)" };
+const SECTION_COLOURS = ["var(--c1)", "var(--c2)", "var(--c3)", "var(--c4)", "var(--c5)", "var(--c6)", "var(--c7)"];
+const LEVEL_COLOURS = ["var(--text)", "var(--c1)", "var(--c2)", "var(--c3)", "var(--c6)"];
 
 // ---------- helpers ----------
 function toast(msg, ms = 3200) {
@@ -262,7 +263,7 @@ function renderWeb() {
   };
 
   let s = "";
-  for (let r = 1; r <= maxRing; r++) s += `<circle cx="${cx}" cy="${cy}" r="${step * r}" fill="none" stroke="#E3E7EC"/>`;
+  for (let r = 1; r <= maxRing; r++) s += `<circle cx="${cx}" cy="${cy}" r="${step * r}" fill="none" stroke="var(--web-ring)"/>`;
   const drawn = new Set();
   site.links.forEach((l) => {
     const a = nodes[l.from];
@@ -270,7 +271,7 @@ function renderWeb() {
     const key = [a.id, b.id].sort().join("-");
     if (a === b || drawn.has(key)) return;
     drawn.add(key);
-    s += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${b.ghost ? "#8A939E" : "#B8C0C9"}" stroke-width="1.4"${b.ghost ? ' stroke-dasharray="5 5"' : ""}/>`;
+    s += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="var(--web-line)" stroke-width="1.4"${b.ghost ? ' stroke-dasharray="5 5"' : ""}/>`;
   });
   nodes.forEach((n) => {
     const r = n.is_home ? 16 : 9;
@@ -280,10 +281,10 @@ function renderWeb() {
     const mark = !n.ghost && colourBy === "health" ? (n.health === "orphan" ? "!" : n.health === "error" ? "×" : "") : "";
     const below = n.y >= cy - 1;
     s += `<g class="node" data-id="${n.id}" data-ghost="${n.ghost}" tabindex="0" role="button" aria-label="${esc(n.title)}">` +
-      `<circle class="main" cx="${n.x}" cy="${n.y}" r="${r}" fill="${hollow ? "#fff" : f}" stroke="${stroke}" stroke-width="${n.ghost || hollow ? 2 : 1}"${n.ghost ? ' stroke-dasharray="3 3"' : ""}/>` +
+      `<circle class="main" cx="${n.x}" cy="${n.y}" r="${r}" fill="${hollow ? "var(--bg)" : f}" stroke="${stroke}" stroke-width="${n.ghost || hollow ? 2 : 1}"${n.ghost ? ' stroke-dasharray="3 3"' : ""}/>` +
       (n.health === "unwritten" && colourBy === "health" ? `<circle cx="${n.x}" cy="${n.y}" r="${r + 4}" fill="none" stroke="${COLOURS.warn}" stroke-width="1.5"/>` : "") +
-      (mark ? `<text x="${n.x}" y="${n.y + 4}" text-anchor="middle" font-size="12" font-weight="700" fill="${mark === "!" ? "#1B1F24" : "#fff"}">${mark}</text>` : "") +
-      `<text x="${n.x}" y="${below ? n.y + r + 15 : n.y - r - 7}" text-anchor="middle" font-size="12" fill="${n.ghost ? "#5A6470" : "#1B1F24"}"${n.is_home ? ' font-weight="700"' : ""}>${esc(n.title)}${n.ghost ? " (not written)" : ""}</text></g>`;
+      (mark ? `<text x="${n.x}" y="${n.y + 4}" text-anchor="middle" font-size="12" font-weight="700" fill="${hollow ? "var(--text)" : "var(--on-node)"}">${mark}</text>` : "") +
+      `<text x="${n.x}" y="${below ? n.y + r + 15 : n.y - r - 7}" text-anchor="middle" font-size="12" fill="${n.ghost ? "var(--muted)" : "var(--text)"}"${n.is_home ? ' font-weight="700"' : ""}>${esc(n.title)}${n.ghost ? " (not written)" : ""}</text></g>`;
   });
   svg.innerHTML = s;
   svg.querySelectorAll(".node").forEach((g) => {
@@ -298,8 +299,8 @@ function renderWeb() {
 
   const L = (c, t, extra = "") => `<span><i style="background:${c};${extra}"></i>${t}</span>`;
   $("legend").innerHTML = {
-    health: L(COLOURS.ok, "OK") + L(COLOURS.warn, "! Orphan") + L(COLOURS.bad, "× Settings problem") + L("#fff", "Not written", `border:2px dashed ${COLOURS.grey}`),
-    status: L(COLOURS.ok, "Ready") + L("#fff", "Draft", `border:2px solid ${COLOURS.grey}`),
+    health: L(COLOURS.ok, "OK") + L(COLOURS.warn, "! Orphan") + L(COLOURS.bad, "× Settings problem") + L("transparent", "Not written", `border:2px dashed ${COLOURS.grey}`),
+    status: L(COLOURS.ok, "Ready") + L("transparent", "Draft", `border:2px solid ${COLOURS.grey}`),
     level: ["Home", "Primary", "Secondary", "Tertiary"].map((t, i) => L(LEVEL_COLOURS[i], t)).join(""),
     section: folders.map((f, i) => L(SECTION_COLOURS[i % SECTION_COLOURS.length], f || "top level")).join(""),
   }[colourBy];
@@ -453,7 +454,7 @@ $("editor").addEventListener("keyup", (e) => { if (["ArrowLeft", "ArrowRight", "
 $("new-page-button").onclick = () => {
   if (document.getElementById("new-page-input")) return;
   const li = document.createElement("li");
-  li.innerHTML = '<input id="new-page-input" placeholder="New page title, then Enter" aria-label="New page title" style="width:100%;min-height:32px;margin:4px 0;padding:0 8px;border:1px solid var(--accent);border-radius:6px;font:inherit">';
+  li.innerHTML = '<input id="new-page-input" placeholder="New page title, then Enter" aria-label="New page title" style="width:100%;min-height:32px;margin:4px 0;padding:0 8px;border:1px solid var(--accent);border-radius:6px;font:inherit;background:var(--surface);color:var(--text)">';
   $("tree").prepend(li);
   const input = $("new-page-input");
   input.focus();
@@ -869,6 +870,23 @@ T.event.listen("site-changed", async () => {
 });
 T.event.listen("build-error", (e) => toast("Couldn't rebuild: " + e.payload, 6000));
 window.addEventListener("beforeunload", () => { if (dirty) saveNow(); });
+
+// ---------- light and dark ----------
+// Follows the computer unless you choose. theme.js applies it before the page draws.
+const THEMES = {
+  auto: ["Matching your computer", '<circle cx="10" cy="10" r="7"/><path d="M10 3a7 7 0 0 1 0 14z" fill="currentColor"/>'],
+  light: ["Light", '<circle cx="10" cy="10" r="3.6"/><path d="M10 1.8v2M10 16.200v2M1.800 10h2M16.200 10h2M4.200 4.200l1.400 1.400M14.400 14.400l1.400 1.400M4.200 15.800l1.400-1.400M14.400 5.600l1.400-1.400"/>'],
+  dark: ["Dark", '<path d="M16.500 12.200A7 7 0 0 1 7.800 3.500a7 7 0 1 0 8.700 8.700z"/>'],
+};
+function drawTheme() {
+  const now = window.swTheme.choice(), keys = Object.keys(THEMES), next = keys[(keys.indexOf(now) + 1) % keys.length];
+  const b = $("theme-button");
+  b.innerHTML = `<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${THEMES[now][1]}</svg>`;
+  b.title = `Colours: ${THEMES[now][0].toLowerCase()}. Click for ${THEMES[next][0].toLowerCase()}`;
+  b.setAttribute("aria-label", b.title);
+  b.onclick = () => { window.swTheme.choose(next); drawTheme(); };
+}
+drawTheme();
 
 // ---------- go ----------
 (async () => {

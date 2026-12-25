@@ -1,12 +1,17 @@
 # SpiderWebs
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="brand/logo-dark.svg">
+  <img src="brand/logo.svg" alt="SpiderWebs by csTechnologies" width="460">
+</picture>
+
 *A silly, but hopefully useful, Markdown to HTML website builder for people who want to share ideas, freely.*
 
 A minimal desktop app for building a website from a folder of Markdown pages.
 Link pages with `[[double brackets]]`, see how they connect in a spiderweb view,
 preview the site on a real local web server, and share it with people on the same Wi-Fi.
 
-Status: **milestone 2** (visual editor), version 0.3.0. Windows and Linux. Built with Rust and Tauri 2.
+Status: **milestone 2** (visual editor), version 0.3.1. Windows and Linux. Built with Rust and Tauri 2.
 
 ## What works so far
 
@@ -183,7 +188,14 @@ npx @tauri-apps/cli@2 build --bundles deb
 
 It appears in `target/release/bundle/deb/`.
 
+## Colours and logo
+
+The app uses the csTechnologies colours, in light and dark. It follows your computer; the round button in the banner switches
+it by hand. The logo set is in `brand/`, drawn by `brand/make.py`. **None of this touches the sites you make:** they keep their
+own theme.
+
 ## Licence
 
 [MIT](LICENSE), including the theme files, so sites you publish carry no conditions.
-The visual editor's bundled packages are listed in `app/ui/vendor/THIRD-PARTY.txt`.
+The visual editor's bundled packages are listed in `app/ui/vendor/THIRD-PARTY.txt`, and the fonts' licence (SIL Open Font
+License) is in `app/ui/fonts/FONT-LICENCES.txt`.
